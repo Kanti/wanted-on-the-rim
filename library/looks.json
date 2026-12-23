@@ -1,0 +1,10 @@
+{
+  "art": ["mensch", "droide", "echse", "blauhaut"],
+  "statur": ["schmal", "normal", "breit"],
+  "frisur": ["kurz", "lang", "zopf", "irokese", "locken", "glatze", "kapuze", "hut"],
+  "haarfarbe": ["schwarz", "braun", "blond", "rot", "grau", "tuerkis"],
+  "haut": ["hell", "mittel", "dunkel"],
+  "kleidung": ["jacke", "mantel", "overall", "panzer", "robe", "weste", "uniform"],
+  "farbe": ["rostrot", "petrol", "sand", "violett", "oliv", "schwarz", "creme", "senfgelb"],
+  "extra": ["nichts", "brille", "narbe", "bart", "visier", "augenklappe", "kopfhoerer"]
+}

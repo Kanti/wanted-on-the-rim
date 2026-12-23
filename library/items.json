@@ -1,0 +1,45 @@
+{
+  "waffe": [
+    {"id": "blaster", "name": "Blaster", "tags": ["schuss", "fern"], "wirkung": "Hilft beim Schießen auf mittlere Entfernung.", "schaden": 1},
+    {"id": "praezisionsgewehr", "name": "Präzisionsgewehr", "tags": ["schuss", "fern", "zielen"], "wirkung": "Hilft bei gezielten Schüssen aus der Ferne.", "schaden": 1},
+    {"id": "schrotwerfer", "name": "Schrotwerfer", "tags": ["schuss", "nah", "laut"], "wirkung": "Hilft bei Schüssen auf kurze Entfernung und beim Einschüchtern.", "schaden": 2},
+    {"id": "schwerer_blaster", "name": "Schwerer Blaster", "tags": ["schuss", "schwer", "laut"], "wirkung": "Reißt Löcher in Wände und Deckungen.", "schaden": 2},
+    {"id": "betaeuber", "name": "Betäuber", "tags": ["schuss", "leise"], "wirkung": "Schaltet Gegner leise aus, ohne sie zu töten.", "schaden": 1},
+    {"id": "energieklinge", "name": "Vibroklinge", "tags": ["nahkampf", "leise"], "wirkung": "Hilft im Nahkampf und schneidet durch Seile und Kabel.", "schaden": 1},
+    {"id": "schockstab", "name": "Schockstab", "tags": ["nahkampf"], "wirkung": "Hilft im Nahkampf und legt Droiden lahm.", "schaden": 1},
+    {"id": "schraubenschluessel", "name": "Riesiger Schraubenschlüssel", "tags": ["nahkampf", "reparieren"], "wirkung": "Hilft beim Zuschlagen und beim Reparieren.", "schaden": 1}
+  ],
+  "schutz": [
+    {"id": "fliegerjacke", "name": "Gefütterte Fliegerjacke", "tags": ["unauffaellig"], "wirkung": "Leichter Schutz, der nicht auffällt."},
+    {"id": "panzerweste", "name": "Panzerweste", "tags": ["robust"], "wirkung": "Fängt Treffer am Oberkörper ab."},
+    {"id": "tarnumhang", "name": "Tarnumhang", "tags": ["schleichen"], "wirkung": "Hilft beim Schleichen und Verstecken."},
+    {"id": "schutzschild", "name": "Tragbarer Schild", "tags": ["schild"], "wirkung": "Schützt auch jemanden, der dicht daneben steht."},
+    {"id": "raumanzug", "name": "Raumanzug", "tags": ["vakuum"], "wirkung": "Erlaubt den Aufenthalt im Vakuum und in giftiger Luft."}
+  ],
+  "gadget": [
+    {"id": "hackermodul", "name": "Hackermodul", "tags": ["hacken", "tuer"], "wirkung": "Öffnet gesicherte Türen und Rechner."},
+    {"id": "dietrich", "name": "Elektronischer Dietrich", "tags": ["schloss", "tuer"], "wirkung": "Hilft beim Öffnen von Schlössern und Kisten."},
+    {"id": "enterhaken", "name": "Enterhaken", "tags": ["klettern"], "wirkung": "Hilft beim Klettern und überbrückt Abgründe."},
+    {"id": "scanner", "name": "Handscanner", "tags": ["suchen", "analysieren"], "wirkung": "Hilft beim Suchen und zeigt verborgene Hohlräume."},
+    {"id": "rauchgranate", "name": "Rauchkapseln", "tags": ["flucht", "schleichen"], "wirkung": "Nimmt allen die Sicht und hilft bei der Flucht."},
+    {"id": "uebersetzer", "name": "Übersetzer", "tags": ["reden"], "wirkung": "Hilft bei Gesprächen mit fremden Völkern."},
+    {"id": "gefaelschte_papiere", "name": "Gefälschte Papiere", "tags": ["taeuschen", "reden"], "wirkung": "Hilft beim Täuschen von Wachen und Behörden."},
+    {"id": "werkzeugkasten", "name": "Werkzeugkasten", "tags": ["reparieren"], "wirkung": "Hilft beim Reparieren und Sabotieren."},
+    {"id": "holoprojektor", "name": "Holoprojektor", "tags": ["taeuschen", "ablenken"], "wirkung": "Erzeugt ein täuschend echtes Trugbild."},
+    {"id": "sprengladung", "name": "Kleine Sprengladung", "tags": ["sprengen", "laut"], "wirkung": "Öffnet, was sonst nicht aufgeht."},
+    {"id": "sabacc_karten", "name": "Gezinktes Kartenspiel", "tags": ["reden", "spielen", "taeuschen"], "wirkung": "Hilft beim Spielen, Wetten und Ablenken."},
+    {"id": "glitzerstein", "name": "Schmugglerbeutel mit Edelsteinen", "tags": ["bestechen", "reden"], "wirkung": "Hilft beim Bestechen."}
+  ],
+  "zusatz": [
+    {"id": "schalldaempfer", "name": "Schalldämpfer", "fuer": ["schuss"], "tags": ["leise"], "wirkung": "Macht Schüsse fast lautlos."},
+    {"id": "zielfernrohr", "name": "Zielfernrohr", "fuer": ["schuss"], "tags": ["zielen"], "wirkung": "Hilft bei Schüssen aus der Ferne."},
+    {"id": "betaeubungsmodus", "name": "Betäubungsmodus", "fuer": ["schuss", "nahkampf"], "tags": ["leise"], "wirkung": "Betäubt, statt zu töten."},
+    {"id": "ueberladung", "name": "Überladungsspule", "fuer": ["schuss", "nahkampf"], "tags": ["schwer"], "wirkung": "Trifft härter, brummt aber laut."},
+    {"id": "geheimfach", "name": "Geheimfach", "fuer": ["schutz", "gadget"], "tags": ["verstecken"], "wirkung": "Darin findet keine Kontrolle etwas."},
+    {"id": "erbstueck", "name": "Familienwappen", "fuer": ["schuss", "nahkampf", "schutz", "gadget"], "tags": ["reden"], "wirkung": "Wer das Wappen kennt, hört genauer zu."}
+  ],
+  "kleinkram": [
+    "ein leerer Creditchip", "eine halbe Ration", "ein zerknitterter Frachtzettel", "ein Satz Ersatzschrauben", "ein verkratztes Familienfoto",
+    "eine Flasche mit billigem Raumkraut-Schnaps", "ein kaputtes Funkgerät", "ein Glücksbringer aus Blech", "ein stumpfes Taschenmesser", "eine Eintrittskarte vom letzten Gleiterrennen"
+  ]
+}

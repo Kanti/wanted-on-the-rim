@@ -1,0 +1,13 @@
+{
+  "hafenbar": {"name": "Hafenbar", "stil": "metall", "aussen": false, "licht": ["#ff8a4a", "#3ad0d8"], "pflicht": ["theke", "tisch"], "wahl": ["hocker", "hocker", "tisch", "fass", "kistenstapel", "regal", "lampe", "truhe"], "schild": "BAR"},
+  "frachtraum": {"name": "Frachtraum", "stil": "metall", "aussen": false, "licht": ["#ffc06a", "#4a78ff"], "pflicht": ["kistenstapel", "kistenstapel"], "wahl": ["kiste", "fass", "spind", "konsole", "kiste", "truhe", "koje"], "schild": ""},
+  "cockpit": {"name": "Cockpit", "stil": "metall", "aussen": false, "licht": ["#4aa8ff", "#ff6a5a"], "pflicht": ["steuerpult", "sitz", "sitz"], "wahl": ["konsole", "spind", "holotisch", "truhe"], "schild": ""},
+  "lagerhalle": {"name": "Lagerhalle", "stil": "beton", "aussen": false, "licht": ["#ffd890", "#5a9aa8"], "pflicht": ["kistenstapel", "kistenstapel", "regal"], "wahl": ["kiste", "fass", "gleiter", "konsole", "truhe", "kiste", "saeule"], "schild": "LAGER 7"},
+  "marktplatz": {"name": "Marktplatz", "stil": "sand", "aussen": true, "licht": ["#ffb86a", "#ff7a9a"], "pflicht": ["marktstand", "marktstand"], "wahl": ["fass", "kiste", "kaktus", "gleiter", "truhe", "lampe", "saeule"], "schild": "MARKT"},
+  "gasse": {"name": "Hintergasse", "stil": "beton", "aussen": true, "licht": ["#c04aff", "#3ad0d8"], "pflicht": ["fass", "kistenstapel"], "wahl": ["kiste", "lampe", "fass", "truhe", "gleiter", "spind"], "schild": "HOTEL"},
+  "landebucht": {"name": "Landebucht", "stil": "beton", "aussen": true, "licht": ["#ffcf8a", "#4a78ff"], "pflicht": ["gleiter", "kistenstapel"], "wahl": ["fass", "konsole", "kiste", "lampe", "spind", "reaktor"], "schild": "BUCHT 12"},
+  "kontrollraum": {"name": "Kontrollraum", "stil": "metall", "aussen": false, "licht": ["#5ad8ff", "#ff4a4a"], "pflicht": ["steuerpult", "holotisch"], "wahl": ["konsole", "spind", "konsole", "reaktor", "sitz", "truhe"], "schild": "ZENTRALE"},
+  "gefaengnis": {"name": "Zellentrakt", "stil": "beton", "aussen": false, "licht": ["#ff5a4a", "#8aa0b8"], "pflicht": ["kaefig", "kaefig"], "wahl": ["tisch", "spind", "konsole", "hocker", "koje", "truhe"], "schild": "BLOCK C"},
+  "wuestenlager": {"name": "Wüstenlager", "stil": "sand", "aussen": true, "licht": ["#ffa050", "#6a5aff"], "pflicht": ["felsen", "kiste"], "wahl": ["kaktus", "fass", "gleiter", "truhe", "felsen", "koje", "lampe"], "schild": ""},
+  "versteck": {"name": "Versteck", "stil": "beton", "aussen": false, "licht": ["#ff9a5a", "#5affc0"], "pflicht": ["holotisch", "regal"], "wahl": ["koje", "truhe", "kiste", "spind", "tisch", "lampe", "konsole"], "schild": ""}
+}

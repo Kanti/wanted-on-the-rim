@@ -1,0 +1,12 @@
+[
+  {"id": "M5", "tags": ["erzaehler", "warm", "ruhig", "maennlich"], "erzaehler": true},
+  {"id": "M1", "tags": ["maennlich", "jung", "lebhaft", "selbstbewusst"]},
+  {"id": "M2", "tags": ["maennlich", "tief", "ernst", "bedrohlich", "alt"]},
+  {"id": "M3", "tags": ["maennlich", "befehlend", "kalt", "offizier"]},
+  {"id": "M4", "tags": ["maennlich", "jung", "sanft", "schuechtern"]},
+  {"id": "F1", "tags": ["weiblich", "tief", "ruhig", "kalt"]},
+  {"id": "F2", "tags": ["weiblich", "jung", "froehlich", "frech"]},
+  {"id": "F3", "tags": ["weiblich", "sachlich", "droide", "offizier"]},
+  {"id": "F4", "tags": ["weiblich", "selbstbewusst", "scharf", "bedrohlich"]},
+  {"id": "F5", "tags": ["weiblich", "sanft", "alt", "freundlich"]}
+]
