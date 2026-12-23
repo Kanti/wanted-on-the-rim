@@ -1,0 +1,23 @@
+[project]
+name = "wanted-on-the-rim"
+version = "0.1.0"
+description = "A role-playing evening on the TV with an AI game master"
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.11",
+    "numpy>=2.0",
+    "segno>=1.6",
+]
+
+[project.optional-dependencies]
+speech = ["supertonic>=1.3.1", "onnx-asr[cpu,hub]>=0.13"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
