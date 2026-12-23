@@ -137,6 +137,9 @@ function speaking(me) {
   else if (me.gesperrt) out.push(el("div", { class: "banner warn" }, el("b", {}, me.gesperrt)));
   else if (fight) out.push(el("div", { class: "banner " + (done.haupt ? "fight" : "go") }, el("b", {}, done.haupt ? "Du warst in dieser Runde schon dran" : "Du kannst handeln"), done.haupt ? "Eine zweite Hauptaktion geht noch, sie ist aber riskanter." : `Du hast eine Hauptaktion${done.neben ? "" : " und eine Nebensache"}.`), !done.haupt && el("button", { class: "button plain", onclick: () => act("passen", { figur: me.id }) }, "Diese Runde abwarten"));
   else out.push(el("div", { class: "banner" }, el("b", {}, state.ort), `${me.name} ist ${me.zone || "hier"}. Sag einfach, was du tust oder sagst.`));
+  // If the turn of this figure is over, offer the next figure of the same player.
+  const next = !o && fight && !fight.offen.includes(me.name) && state.figuren.find((f) => f.id !== me.id && fight.offen.includes(f.name));
+  if (next) out.push(el("button", { class: "button", onclick: () => { speaker = next.id; scrollTo(0, 0); render(); } }, `Jetzt ist ${next.name} dran`));
   if (me.wartet) out.push(el("p", { class: "wait" }, "Deine Aktion kommt gleich dran")); else if (state.denkt && !o) out.push(el("p", { class: "wait" }, state.denkt));
   if (state.szene_fertig && !fight) out.push(el("button", { class: "button", onclick: () => act("weiterziehen") }, "Hier ist alles erledigt, weiterziehen"));
   if (me.wurf) out.push(rolled(me.wurf));
