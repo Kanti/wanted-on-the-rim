@@ -22,6 +22,16 @@ function noise(length, gain, frequency, delay = 0, q = 1) {
 
 export const effects = {
   schuss() { for (const d of [0, .13]) { tone("sawtooth", 1500, 170, .2, .1, d); tone("square", 900, 90, .16, .05, d); } },
+  wurf() { for (const d of [0, .1, .2]) noise(.09, .16, 1500 + d * 3000, d, 5); },
+  strahl() { tone("sawtooth", 2600, 300, .35, .09); noise(.2, .12, 4200); },
+  pfeil() { tone("triangle", 260, 120, .12, .25); noise(.22, .14, 3000, .02, 4); },
+  leine() { tone("triangle", 200, 90, .14, .3); noise(.35, .12, 2300, .04, 6); },
+  blitz() { for (const d of [0, .07, .14]) { tone("square", 1900 - d * 4000, 260, .09, .07, d); noise(.07, .16, 5200, d, 2); } },
+  kugel() { tone("sine", 900, 120, .42, .22); tone("sawtooth", 240, 90, .35, .06); },
+  bogen() { noise(.12, .3, 300); tone("sine", 220, 90, .16, .35); noise(.6, .5, 160, .55, .6); tone("sine", 95, 30, .5, .5, .55); },
+  flamme() { noise(.75, .32, 520, 0, .6); noise(.5, .14, 1600, .1, .7); },
+  netz() { tone("triangle", 420, 160, .16, .16); noise(.3, .12, 900, .05, 2); },
+  welle() { for (const d of [0, .09, .18]) tone("sine", 150 - d * 200, 48, .4, .3, d); },
   schlag() { noise(.12, .3, 900, .38); tone("sine", 170, 50, .2, .4, .4); },
   treffer() { noise(.25, .35, 700, .05); tone("sine", 140, 40, .3, .4, .05); },
   daneben() { noise(.3, .12, 3400, .1, 4); },

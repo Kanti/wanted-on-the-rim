@@ -1,92 +1,24 @@
 // Paper figures: the parts of the library become drawn layers. The TV and the phone use the same code.
+import { ARM, CENTER, COLORS, GOLD, HEIGHT, INK, NECK, Pen, WIDTH, poly, round, shade, skinOf } from "./paper.js";
+import { head } from "./heads.js";
+import { drawWeapon, weapon } from "./weapons.js";
 
-const COLORS = {
-  rostrot: "#b4472b", petrol: "#1f7f86", sand: "#cda46b", violett: "#74509c", oliv: "#74803a",
-  schwarz: "#3a3743", creme: "#e6d6b4", senfgelb: "#d99a2b",
-};
-const HAIR = { schwarz: "#26222b", braun: "#6a4128", blond: "#d9b25a", rot: "#b5492a", grau: "#9a9aa2", tuerkis: "#2fb6ae" };
-const SKIN = { hell: "#f0c6a0", mittel: "#c78d5e", dunkel: "#7d4f35" };
-const INK = "#1c1620";
-
-// The figure stands at x = 120. The space at the right side is for long weapons.
-export const WIDTH = 340, HEIGHT = 420, CENTER = 120;
+export { ARM, CENTER, HEIGHT, NECK, WIDTH, drawWeapon };
 const CX = CENTER, SHOULDER = 176, HIP = 268, FEET = 408;
-// The pivots of the moving parts in the coordinates of the figure.
-export const NECK = [CX, 158], ARM = [CX + 30, 190];
 
-function shade(hex, amount) {
-  const n = parseInt(hex.slice(1), 16);
-  const mix = (v) => Math.round(amount < 0 ? v * (1 + amount) : v + (255 - v) * amount);
-  return `rgb(${mix(n >> 16)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
-}
-
-function skinOf(look) {
-  if (look.art === "echse") return { hell: "#9ab85c", mittel: "#6f9a4c", dunkel: "#47704a" }[look.haut] || "#6f9a4c";
-  if (look.art === "blauhaut") return { hell: "#86bfe0", mittel: "#5590c4", dunkel: "#3d619c" }[look.haut] || "#5590c4";
-  if (look.art === "droide") return { hell: "#c9ced2", mittel: "#9aa3a8", dunkel: "#69747c" }[look.haut] || "#9aa3a8";
-  return SKIN[look.haut] || SKIN.mittel;
-}
-
-class Pen {
-  constructor(scale) {
-    this.canvas = document.createElement("canvas");
-    this.canvas.width = WIDTH * scale;
-    this.canvas.height = HEIGHT * scale;
-    this.c = this.canvas.getContext("2d");
-    this.c.scale(scale, scale);
-    this.c.lineJoin = this.c.lineCap = "round";
-  }
-
-  // Draw one piece of paper: outline, area and a soft shadow at the right side.
-  shape(color, draw, { line = 5, soft = true } = {}) {
-    const c = this.c;
-    c.beginPath(); draw(c); c.closePath();
-    c.fillStyle = color; c.fill();
-    if (soft) {
-      c.save(); c.clip();
-      const g = c.createLinearGradient(60, 0, 190, 0);
-      g.addColorStop(0, "rgba(255,240,210,.20)"); g.addColorStop(.45, "rgba(255,240,210,0)"); g.addColorStop(1, "rgba(20,10,40,.34)");
-      c.fillStyle = g; c.fillRect(0, 0, WIDTH, HEIGHT);
-      c.restore();
-    }
-    if (line) { c.beginPath(); draw(c); c.closePath(); c.strokeStyle = INK; c.lineWidth = line; c.stroke(); }
-  }
-
-  line(color, width, ...points) {
-    const c = this.c;
-    c.beginPath(); c.moveTo(...points[0]); points.slice(1).forEach((p) => c.lineTo(...p));
-    c.strokeStyle = color; c.lineWidth = width; c.stroke();
-  }
-
-  dot(color, x, y, r, line = 0) {
-    const c = this.c;
-    c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = color; c.fill();
-    if (line) { c.strokeStyle = INK; c.lineWidth = line; c.stroke(); }
-  }
-
-  // Put a light paper edge around everything that is on the canvas.
-  edge(width, color = "#f6ead0") {
-    const { canvas, c } = this, copy = document.createElement("canvas");
-    copy.width = canvas.width; copy.height = canvas.height;
-    const k = copy.getContext("2d"), s = canvas.width / WIDTH;
-    for (let a = 0; a < 16; a++) k.drawImage(canvas, Math.cos(a / 16 * 6.283) * width * s, Math.sin(a / 16 * 6.283) * width * s);
-    k.globalCompositeOperation = "source-in"; k.fillStyle = color; k.fillRect(0, 0, copy.width, copy.height);
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "destination-over"; c.drawImage(copy, 0, 0); c.restore();
-    return canvas;
-  }
-}
-
-const poly = (points) => (c) => points.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
-const round = (x, y, w, h, r) => (c) => c.roundRect(x, y, w, h, r);
+const ALL_ONE = ["overall", "uniform", "raumanzug"], LONG_BACK = ["mantel", "robe", "kittel", "pelz"];
 
 function body(pen, look, w) {
   const main = COLORS[look.farbe] || COLORS.petrol, second = COLORS[look.farbe2] || COLORS.sand;
   const skin = skinOf(look), droid = look.art === "droide";
   const cloth = look.kleidung, top = SHOULDER - 8, s = 46 * w, h = 34 * w;
-  const pants = cloth === "overall" || cloth === "uniform" ? main : droid ? shade(skin, -.3) : shade(second, -.35);
+  const pants = ALL_ONE.includes(cloth) || cloth === "anzug" ? main : cloth === "lederkluft" ? "#33292b" : droid ? shade(skin, -.3) : shade(second, -.35);
 
   if (look.art === "echse") pen.shape(skin, (c) => { c.moveTo(CX - 20, HIP - 10); c.quadraticCurveTo(CX - 104, HIP + 40, CX - 96, FEET - 30); c.quadraticCurveTo(CX - 70, HIP + 70, CX + 6, HIP + 24); });
-  if (cloth === "mantel" || cloth === "robe") pen.shape(shade(main, -.28), poly([[CX - s, top + 20], [CX + s, top + 20], [CX + s + 20, FEET - 40], [CX - s - 20, FEET - 40]]));
+  if (look.art === "katze") pen.shape(skin, (c) => { c.moveTo(CX - 24, HIP); c.quadraticCurveTo(CX - 88, HIP + 30, CX - 84, HIP - 40); c.quadraticCurveTo(CX - 82, HIP - 58, CX - 68, HIP - 48); c.quadraticCurveTo(CX - 72, HIP + 4, CX - 14, HIP - 16); });
+  if (look.art === "vogel") for (const k of [0, 1, 2]) pen.shape(shade(skin, -.12 * k), poly([[CX - 20, HIP - 8], [CX - 78 + k * 14, HIP + 44 + k * 14], [CX - 54 + k * 16, HIP + 52 + k * 12], [CX + 4, HIP + 14]]), { line: 4 });
+  if (look.art === "kaefer") for (const k of [-1, 1]) pen.shape("rgba(170,230,240,.55)", (c) => c.ellipse(CX - 44, SHOULDER + 52 + k * 8, 62, 20, k * .5 + 1.1, 0, 7), { line: 3 });
+  if (LONG_BACK.includes(cloth)) pen.shape(shade(cloth === "kittel" ? "#e8e6dc" : main, -.28), poly([[CX - s, top + 20], [CX + s, top + 20], [CX + s + 20, FEET - 40], [CX - s - 20, FEET - 40]]));
 
   for (const side of [-1, 1]) {
     pen.shape(pants, poly([[CX + side * 3, HIP - 8], [CX + side * h, HIP - 8], [CX + side * (h + 3), FEET - 26], [CX + side * 8, FEET - 26]]));
@@ -97,11 +29,12 @@ function body(pen, look, w) {
   pen.shape(droid ? skin : main, (c) => { c.moveTo(CX - s + 6, top + 8); c.quadraticCurveTo(CX - s - 26, top + 40, CX - s - 14, HIP - 6); c.lineTo(CX - s + 8, HIP - 6); c.lineTo(CX - s + 16, top + 42); });
   pen.dot(droid ? shade(skin, -.25) : skin, CX - s - 3, HIP + 4, 12, 5);
 
+  const front = { kittel: "#e8e6dc", lederkluft: "#40312f", poncho: shade(second, -.1), lumpen: shade(main, -.18) }[cloth] || main;
   const torso = (c) => { c.moveTo(CX - s + 8, top); c.quadraticCurveTo(CX, top - 14, CX + s - 8, top); c.quadraticCurveTo(CX + s + 6, top + 14, CX + s - 2, top + 40); c.lineTo(CX + h + 2, HIP + 4); c.lineTo(CX - h - 2, HIP + 4); c.lineTo(CX - s + 2, top + 40); c.quadraticCurveTo(CX - s - 6, top + 14, CX - s + 8, top); };
-  pen.shape(droid && cloth !== "robe" && cloth !== "mantel" ? skin : main, torso);
+  pen.shape(droid && !["robe", "mantel", "poncho", "pelz", "raumanzug", "kittel", "anzug"].includes(cloth) ? skin : front, torso);
   const c = pen.c;
   c.save(); c.beginPath(); torso(c); c.clip();
-  if (droid) {
+  if (droid && !["poncho", "pelz", "raumanzug", "kittel", "anzug"].includes(cloth)) {
     pen.shape(main, poly([[CX - s, top - 10], [CX + s, top - 10], [CX + s * .6, top + 44], [CX - s * .6, top + 44]]), { line: 4 });
     pen.dot("#38d6e0", CX + 10, top + 24, 6, 3); pen.dot("#ff6a4a", CX - 8, top + 24, 4, 3);
     for (let i = 0; i < 3; i++) pen.line(shade(skin, -.4), 4, [CX - h, top + 60 + i * 11], [CX + h, top + 60 + i * 11]);
@@ -125,6 +58,24 @@ function body(pen, look, w) {
     pen.line(shade(main, -.35), 4, [CX, top], [CX, HIP]);
     pen.shape(shade(second, .1), round(CX - 32, top + 22, 20, 20, 3), { line: 3 });
     pen.line(second, 6, [CX - 30, top - 8], [CX - 24, top + 20]); pen.line(second, 6, [CX + 30, top - 8], [CX + 24, top + 20]);
+  } else if (cloth === "raumanzug") {
+    pen.shape(shade(main, .3), round(CX - 26, top + 22, 52, 34, 7), { line: 4 }); pen.dot("#ff6a4a", CX - 12, top + 39, 5, 2); pen.dot("#5affc0", CX + 2, top + 39, 5, 2); pen.shape("#15181f", round(CX + 9, top + 32, 12, 14, 2), { line: 2 });
+    for (const y of [70, 82]) pen.line(shade(main, -.3), 4, [CX - s, top + y], [CX + s, top + y]); pen.line(second, 8, [CX - s, top + 2], [CX - 20, top + 14], [CX + 20, top + 14], [CX + s, top + 2]);
+  } else if (cloth === "kittel") {
+    pen.shape(shade(second, -.1), poly([[CX - 14, top - 14], [CX + 14, top - 14], [CX, top + 34]]), { line: 3 }); pen.line("#b9b4a6", 4, [CX, top + 34], [CX - 2, HIP + 6]); pen.shape("#f6f3ea", round(CX + 12, top + 46, 20, 22, 3), { line: 3 }); pen.line("#c43c2c", 4, [CX + 17, top + 42], [CX + 17, top + 54]); pen.line("#3387b5", 4, [CX + 24, top + 42], [CX + 24, top + 54]);
+  } else if (cloth === "anzug") {
+    pen.shape("#f6f0e2", poly([[CX - 15, top - 14], [CX + 15, top - 14], [CX, top + 50]]), { line: 3 }); pen.shape(second, poly([[CX - 5, top - 2], [CX + 5, top - 2], [CX + 6, top + 30], [CX, top + 40], [CX - 6, top + 30]]), { line: 3 });
+    for (const k of [-1, 1]) pen.shape(shade(main, .18), poly([[CX + k * 30, top - 12], [CX + k * 13, top - 14], [CX + k * 2, top + 50]]), { line: 3 }); pen.dot(GOLD, CX + 2, top + 66, 4, 2); pen.shape("#f6f0e2", poly([[CX + 20, top + 30], [CX + 34, top + 26], [CX + 32, top + 36]]), { line: 2 });
+  } else if (cloth === "fliegerjacke") {
+    pen.shape("#efe2c6", poly([[CX - 13, top - 14], [CX + 13, top - 14], [CX + 9, HIP + 10], [CX - 9, HIP + 10]]), { line: 3 }); for (const k of [-1, 1]) for (let i = 0; i < 4; i++) pen.dot("#f0dcb4", CX + k * (30 - i * 5), top - 6 + i * 11, 10, 3); pen.shape(second, round(CX - 34, top + 44, 18, 14, 3), { line: 3 }); pen.line(shade(main, -.35), 6, [CX - s, HIP - 18], [CX + s, HIP - 18]);
+  } else if (cloth === "lederkluft") {
+    pen.line("#aab4ba", 4, [CX + 14, top - 10], [CX - 4, HIP]); for (const k of [-1, 1]) pen.shape(shade("#40312f", .18), poly([[CX + k * 32, top - 12], [CX + k * 8, top - 14], [CX + k * 14, top + 30]]), { line: 3 }); for (let i = 0; i < 4; i++) pen.dot("#d8dee2", CX - 32 + i * 5, top + 8 + i * 13, 3, 1.5); pen.shape(main, round(CX + 14, top + 48, 20, 14, 3), { line: 3 });
+  } else if (cloth === "tunika") {
+    pen.shape(shade(second, .1), poly([[CX - 12, top - 14], [CX + 12, top - 14], [CX + 12, HIP + 10], [CX - 12, HIP + 10]]), { line: 3 }); for (let i = 0; i < 5; i++) pen.line(GOLD, 4, [CX - 6, top + 8 + i * 18], [CX, top + 2 + i * 18], [CX + 6, top + 8 + i * 18]);
+  } else if (cloth === "lumpen") {
+    pen.shape(shade(second, -.15), poly([[CX - 40, top + 22], [CX - 8, top + 14], [CX - 12, top + 48], [CX - 38, top + 52]]), { line: 3 }); pen.shape(shade(main, .25), poly([[CX + 6, top + 48], [CX + 34, top + 42], [CX + 30, top + 74], [CX + 2, top + 72]]), { line: 3 }); pen.line("#cbb58a", 5, [CX - s, top - 4], [CX + 26, HIP]); for (const [x, y] of [[-26, 14], [4, 40], [34, 36]]) pen.line(INK, 2.5, [CX + x, top + y], [CX + x + 5, top + y + 8]);
+  } else if (cloth === "pelz" || cloth === "poncho") {
+    pen.shape(shade(second, .1), poly([[CX - 14, top - 14], [CX + 14, top - 14], [CX + 8, HIP + 10], [CX - 8, HIP + 10]]), { line: 3 });
   } else {
     pen.shape(shade(second, .1), poly([[CX - 20, top - 14], [CX + 20, top - 14], [CX, top + 40]]), { line: 3 });
     pen.line(shade(main, -.3), 4, [CX, top + 40], [CX - 6, HIP + 6]);
@@ -133,116 +84,28 @@ function body(pen, look, w) {
   c.beginPath(); torso(c); c.strokeStyle = INK; c.lineWidth = 5; c.stroke();
   pen.shape("#3f2c22", round(CX - h - 5, HIP - 12, 2 * h + 10, 14, 4), { line: 4 });
   pen.shape("#e5a93c", round(CX - 8, HIP - 13, 16, 16, 3), { line: 3 });
-}
-
-function head(pen, look) {
-  const c = pen.c, skin = skinOf(look), hair = HAIR[look.haarfarbe] || HAIR.braun, y = 100, main = COLORS[look.farbe] || COLORS.petrol;
-  const covered = look.frisur === "kapuze" || look.frisur === "hut";
-  if (look.art === "echse" && !covered) look = { ...look, frisur: "glatze" };
-  if (look.art !== "droide") pen.shape(shade(skin, -.2), round(CX - 13, 136, 26, 32, 8));
-
-  if (look.art === "droide") {
-    pen.shape(shade(skin, -.35), round(CX - 10, 138, 20, 28, 4));
-    pen.shape(skin, round(CX - 42, y - 42, 84, 84, 22));
-    pen.shape(main, (k) => { k.moveTo(CX - 42, y - 20); k.quadraticCurveTo(CX - 40, y - 44, CX, y - 44); k.quadraticCurveTo(CX + 40, y - 44, CX + 42, y - 20); }, { line: 4 });
-    pen.shape("#15181f", round(CX - 22, y - 12, 60, 22, 11), { line: 4 });
-    c.shadowColor = "#38f0ff"; c.shadowBlur = 14; pen.dot("#7ff6ff", CX + 18, y - 1, 6); pen.dot("#7ff6ff", CX - 4, y - 1, 6); c.shadowBlur = 0;
-    for (let i = 0; i < 4; i++) pen.line(shade(skin, -.4), 4, [CX - 8 + i * 10, y + 20], [CX - 8 + i * 10, y + 31]);
-    pen.line(INK, 5, [CX - 28, y - 42], [CX - 34, y - 72]); pen.dot("#ff6a4a", CX - 34, y - 74, 7, 4);
-    if (look.extra === "narbe") pen.line(shade(skin, -.5), 3, [CX - 32, y - 14], [CX - 26, y + 24]);
-    if (covered) hat(pen, look, main, y);
-    return;
+  if (cloth === "poncho") {
+    pen.shape(main, poly([[CX - 20, top - 8], [CX + 20, top - 8], [CX + s + 20, top + 62], [CX + 30, top + 76], [CX, top + 92], [CX - 30, top + 76], [CX - s - 20, top + 62]])); for (const [y, color] of [[44, second], [56, GOLD]]) pen.line(color, 5, [CX - s - 6 + (56 - y) * .5, top + y - 4], [CX, top + y + 20], [CX + s + 6 - (56 - y) * .5, top + y - 4]);
   }
-  if (["lang", "locken"].includes(look.frisur)) pen.shape(shade(hair, -.2), (k) => { k.moveTo(CX - 46, y - 10); k.quadraticCurveTo(CX - 62, y + 40, CX - 44, y + 70); k.lineTo(CX + 10, y + 62); k.lineTo(CX + 30, y - 20); });
-  if (look.frisur === "zopf") pen.shape(shade(hair, -.15), (k) => { k.moveTo(CX - 36, y - 22); k.quadraticCurveTo(CX - 84, y - 4, CX - 66, y + 62); k.quadraticCurveTo(CX - 56, y + 20, CX - 30, y + 6); });
-  if (look.frisur === "kapuze") pen.shape(shade(main, -.3), (k) => { k.moveTo(CX - 56, y + 58); k.quadraticCurveTo(CX - 66, y - 62, CX, y - 62); k.quadraticCurveTo(CX + 56, y - 60, CX + 46, y + 58); });
-
-  if (look.art === "echse") {
-    [[-30, -44, -46], [-12, -52, -66], [8, -52, -66]].forEach(([x, a, b]) => pen.shape(shade(skin, -.3), poly([[CX + x - 9, y + a + 12], [CX + x - 8, y + b], [CX + x + 9, y + a + 8]]), { line: 4 }));
-    pen.shape(skin, (k) => { k.moveTo(CX - 40, y - 8); k.quadraticCurveTo(CX - 38, y - 44, CX + 4, y - 44); k.quadraticCurveTo(CX + 38, y - 40, CX + 46, y - 4); k.quadraticCurveTo(CX + 72, y + 4, CX + 66, y + 22); k.quadraticCurveTo(CX + 40, y + 42, CX, y + 42); k.quadraticCurveTo(CX - 38, y + 36, CX - 40, y - 8); });
-    pen.line(INK, 4, [CX + 14, y + 24], [CX + 62, y + 18]);
-    pen.dot("#f4d35e", CX + 20, y - 8, 10, 4); pen.line(INK, 4, [CX + 21, y - 14], [CX + 21, y - 2]);
-    pen.dot(INK, CX + 57, y + 6, 2.5);
-  } else {
-    if (look.art === "blauhaut") {
-      pen.shape(skin, poly([[CX - 34, y - 2], [CX - 72, y - 24], [CX - 36, y + 18]]));
-      pen.shape(skin, poly([[CX + 36, y - 6], [CX + 62, y - 26], [CX + 40, y + 14]]));
-    }
-    pen.shape(skin, (k) => { k.moveTo(CX - 40, y - 8); k.quadraticCurveTo(CX - 40, y - 46, CX, y - 46); k.quadraticCurveTo(CX + 42, y - 46, CX + 42, y - 6); k.quadraticCurveTo(CX + 42, y + 34, CX + 8, y + 44); k.quadraticCurveTo(CX - 34, y + 40, CX - 40, y - 8); });
-    if (look.art === "mensch" && !covered) pen.dot(skin, CX - 36, y + 4, 10, 4);
-    for (const x of [6, 30]) {
-      pen.dot("#fff8ea", CX + x, y - 2, x === 6 ? 8.5 : 7.5, 3); pen.dot(INK, CX + x + 2, y - 1, 4);
-      pen.line(shade(hair, -.3), 5, [CX + x - 9, y - 17], [CX + x + 7, y - 15]);
-    }
-    pen.line(shade(skin, -.35), 4, [CX + 22, y + 2], [CX + 27, y + 12], [CX + 20, y + 13]);
-    pen.line(INK, 4, [CX + 6, y + 25], [CX + 17, y + 28], [CX + 28, y + 24]);
-    if (look.art === "blauhaut") [-14, 0, 14].forEach((x) => pen.dot(shade(skin, .55), CX + x + 6, y - 32, 3.5));
-  }
-
-  if (look.extra === "bart" && look.art !== "echse") pen.shape(hair, (k) => { k.moveTo(CX - 32, y + 12); k.quadraticCurveTo(CX + 2, y + 24, CX + 40, y + 10); k.quadraticCurveTo(CX + 36, y + 58, CX + 8, y + 62); k.quadraticCurveTo(CX - 26, y + 52, CX - 32, y + 12); }, { line: 4 });
-  if (look.extra === "bart" && look.art !== "echse") pen.line("#f3b9a0", 5, [CX + 8, y + 31], [CX + 25, y + 30]);
-
-  if (look.frisur === "kurz") pen.shape(hair, (k) => { k.moveTo(CX - 44, y + 2); k.quadraticCurveTo(CX - 52, y - 54, CX + 2, y - 56); k.quadraticCurveTo(CX + 48, y - 54, CX + 44, y - 18); k.quadraticCurveTo(CX + 22, y - 34, CX - 8, y - 28); k.quadraticCurveTo(CX - 28, y - 24, CX - 30, y + 2); });
-  if (look.frisur === "lang" || look.frisur === "zopf") pen.shape(hair, (k) => { k.moveTo(CX - 46, y + 14); k.quadraticCurveTo(CX - 54, y - 58, CX + 4, y - 58); k.quadraticCurveTo(CX + 50, y - 54, CX + 46, y - 12); k.quadraticCurveTo(CX + 14, y - 46, CX - 20, y - 20); k.quadraticCurveTo(CX - 32, y - 8, CX - 30, y + 14); });
-  if (look.frisur === "locken") [[-38, -6], [-40, -28], [-24, -46], [-2, -54], [20, -50], [38, -34], [42, -16]].forEach(([x, z]) => pen.shape(hair, (k) => k.arc(CX + x, y + z, 17, 0, 7), { line: 4 }));
-  if (look.frisur === "irokese") pen.shape(hair, poly([[CX - 34, y - 26], [CX - 46, y - 62], [CX - 26, y - 56], [CX - 18, y - 84], [CX - 2, y - 64], [CX + 14, y - 86], [CX + 20, y - 60], [CX + 38, y - 70], [CX + 30, y - 36], [CX, y - 44]]));
-  if (covered) hat(pen, look, main, y);
-
-  if (look.extra === "narbe") pen.line("#8e3b34", 4, [CX + 34, y - 20], [CX + 30, y - 2], [CX + 36, y + 14]);
-  if (look.extra === "brille") { for (const x of [4, 31]) { pen.dot("rgba(120,220,230,.45)", CX + x, y - 2, 13); c.beginPath(); c.arc(CX + x, y - 2, 13, 0, 7); c.strokeStyle = "#e5a93c"; c.lineWidth = 5; c.stroke(); } pen.line("#e5a93c", 5, [CX - 9, y - 4], [CX - 38, y - 8]); }
-  if (look.extra === "visier") { pen.shape("#ff7a3c", round(CX - 26, y - 14, 70, 20, 9), { line: 4 }); pen.line("rgba(255,255,255,.7)", 4, [CX - 14, y - 8], [CX + 14, y - 8]); }
-  if (look.extra === "augenklappe") { pen.line(INK, 5, [CX - 38, y - 26], [CX + 40, y + 2]); pen.dot(INK, CX + 31, y - 2, 13); }
-  if (look.extra === "kopfhoerer") { c.beginPath(); c.arc(CX, y - 6, 50, Math.PI * 1.02, Math.PI * 1.9); c.strokeStyle = INK; c.lineWidth = 12; c.stroke(); c.strokeStyle = "#e5a93c"; c.lineWidth = 5; c.stroke(); pen.shape("#e5a93c", round(CX - 54, y - 16, 20, 34, 8)); }
-}
-
-function hat(pen, look, main, y) {
-  if (look.frisur === "hut") {
-    pen.shape(shade(main, -.35), (k) => { k.moveTo(CX - 34, y - 28); k.quadraticCurveTo(CX - 34, y - 82, CX - 8, y - 72); k.quadraticCurveTo(CX + 2, y - 66, CX + 14, y - 74); k.quadraticCurveTo(CX + 36, y - 80, CX + 36, y - 28); });
-    pen.line("#e5a93c", 8, [CX - 31, y - 38], [CX + 33, y - 38]);
-    pen.shape(shade(main, -.25), (k) => { k.moveTo(CX - 74, y - 30); k.quadraticCurveTo(CX - 40, y - 14, CX, y - 22); k.quadraticCurveTo(CX + 44, y - 14, CX + 78, y - 34); k.quadraticCurveTo(CX + 40, y - 38, CX, y - 36); k.quadraticCurveTo(CX - 40, y - 38, CX - 74, y - 30); });
-  } else {
-    pen.shape(main, (k) => { k.moveTo(CX - 52, y + 60); k.quadraticCurveTo(CX - 64, y - 60, CX - 2, y - 62); k.quadraticCurveTo(CX + 52, y - 60, CX + 50, y - 10); k.quadraticCurveTo(CX + 26, y - 44, CX - 8, y - 38); k.quadraticCurveTo(CX - 36, y - 24, CX - 26, y + 58); });
-  }
-}
-
-// The hand is at (x, y). Each weapon points to the right.
-function weapon(pen, id, x, y) {
-  const metal = "#59626b", dark = "#33383f", glow = "#38f0ff", c = pen.c;
-  const lamp = (color, ...p) => { c.shadowColor = color; c.shadowBlur = 16; pen.line(color, 6, ...p); pen.line("#fff", 2, ...p); c.shadowBlur = 0; };
-  if (id === "blaster" || id === "betaeuber") {
-    pen.shape("#6a4430", poly([[x - 6, y + 14], [x + 8, y + 14], [x + 10, y - 6], [x - 2, y - 6]]), { line: 4 });
-    pen.shape(id === "betaeuber" ? "#e5a93c" : metal, round(x - 8, y - 18, 46, 14, 4), { line: 4 });
-    lamp(id === "betaeuber" ? "#7dff9a" : "#ff8a4a", [x + 14, y - 11], [x + 30, y - 11]);
-  } else if (id === "praezisionsgewehr") {
-    pen.shape("#6a4430", poly([[x - 40, y - 14], [x - 6, y - 14], [x - 2, y + 2], [x - 40, y + 8]]), { line: 4 });
-    pen.shape(metal, round(x - 10, y - 18, 88, 11, 3), { line: 4 }); pen.shape(dark, round(x + 4, y - 32, 32, 11, 4), { line: 4 });
-    lamp(glow, [x + 48, y - 12], [x + 70, y - 12]);
-  } else if (id === "schrotwerfer" || id === "schwerer_blaster") {
-    const big = id === "schwerer_blaster";
-    pen.shape("#6a4430", poly([[x - 30, y - 14], [x, y - 14], [x + 2, y + 6], [x - 30, y + 10]]), { line: 4 });
-    pen.shape(metal, round(x - 8, y - (big ? 28 : 22), 66, big ? 26 : 18, 5), { line: 4 });
-    pen.shape(dark, round(x + 46, y - (big ? 32 : 26), 18, big ? 34 : 26, 4), { line: 4 });
-    lamp("#ff6a3a", [x + 8, y - 14], [x + 36, y - 14]);
-  } else if (id === "energieklinge") {
-    pen.shape(dark, round(x - 6, y - 8, 22, 12, 4), { line: 4 }); lamp("#ffb03a", [x + 20, y - 2], [x + 70, y - 24]);
-  } else if (id === "schockstab") {
-    pen.shape(dark, poly([[x - 12, y + 6], [x - 6, y + 12], [x + 54, y - 44], [x + 47, y - 51]]), { line: 4 }); lamp("#9a7dff", [x + 40, y - 38], [x + 56, y - 53]);
-  } else if (id === "schraubenschluessel") {
-    pen.shape(metal, poly([[x - 10, y + 6], [x - 4, y + 12], [x + 34, y - 26], [x + 27, y - 33]]), { line: 4 });
-    pen.shape(metal, (k) => { k.arc(x + 40, y - 40, 15, .9, 5.4); k.lineTo(x + 38, y - 38); }, { line: 4 });
-  }
+  if (cloth === "pelz") for (const [x, y, r] of [[-46, 6, 17], [-28, -4, 16], [-8, -6, 15], [12, -6, 15], [30, -3, 16], [46, 8, 17]]) pen.shape(y % 4 ? "#cbb59a" : "#b99f82", (c2) => c2.arc(CX + x * w, top + y, r, 0, 7), { line: 4 });
+  if (cloth === "lumpen") pen.shape(shade(second, -.3), poly([[CX - h, HIP], [CX + h, HIP], [CX + h - 4, HIP + 30], [CX + 14, HIP + 18], [CX + 2, HIP + 34], [CX - 14, HIP + 20], [CX - h + 2, HIP + 32]]), { line: 4 });
+  if (cloth === "tunika") pen.shape(shade(main, -.1), poly([[CX - h - 2, HIP + 2], [CX + h + 2, HIP + 2], [CX + h + 12, HIP + 46], [CX - h - 12, HIP + 46]]));
 }
 
 function arm(pen, look, id, w) {
   const main = COLORS[look.farbe] || COLORS.petrol, skin = skinOf(look), droid = look.art === "droide", [x, y] = ARM;
-  const sleeve = droid ? skin : look.kleidung === "weste" ? shade(COLORS[look.farbe2] || COLORS.sand, .2) : shade(main, .06);
+  const sleeve = droid && !["raumanzug", "anzug", "kittel", "pelz"].includes(look.kleidung) ? skin : look.kleidung === "kittel" ? "#e8e6dc" : look.kleidung === "lederkluft" ? "#4c3b38" : ["tunika", "lumpen", "poncho"].includes(look.kleidung) ? skin : look.kleidung === "weste" ? shade(COLORS[look.farbe2] || COLORS.sand, .2) : shade(main, .06);
   if (id) weapon(pen, id, x + 52, y + 46);
   pen.shape(sleeve, (c) => { c.moveTo(x - 14 * w, y - 10); c.quadraticCurveTo(x + 14 * w, y - 20, x + 16 * w, y + 6); c.lineTo(x + 48, y + 30); c.lineTo(x + 38, y + 52); c.lineTo(x - 4, y + 30); c.quadraticCurveTo(x - 20 * w, y + 14, x - 14 * w, y - 10); });
+  if (look.kleidung === "pelz") pen.shape("#cbb59a", (c) => c.arc(x + 2, y - 6, 17 * w, 0, 7), { line: 4 });
+  if (look.kleidung === "poncho") pen.shape(shade(main, .06), poly([[x - 20 * w, y - 16], [x + 6, y - 16], [x + 34 * w, y + 22], [x + 6, y + 40], [x - 22, y + 24]]));
   if (look.kleidung === "panzer") pen.shape(shade(main, .25), (c) => c.arc(x + 1, y - 2, 18 * w, 0, 7), { line: 4 });
   pen.dot(droid ? shade(skin, -.25) : skin, x + 48, y + 45, 12, 5);
 }
 
-const width = (look) => ({ schmal: .86, normal: 1, breit: 1.24 }[look.statur] || 1);
+const width = (look) => ({ schmal: .86, breit: 1.24, klein: 1.08, gross: 1.12 }[look.statur] || 1);
+/** The height of the figure in comparison with a normal figure. */
+export const tall = (look) => ({ klein: .78, gross: 1.14 }[look.statur] || 1);
 
 /** Return the canvases of the body, the head and the arm. All have the same size and the same origin. */
 export function parts(look, weaponId, scale = 1.5) {

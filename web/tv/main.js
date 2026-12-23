@@ -76,7 +76,7 @@ function onEvent(event) {
   if (event.typ === "still") { lines = lines.filter((l) => !event.ids.includes(l.id)); sound.hush(event.ids); }
   if (event.typ === "wurf") showDice($("dice"), event);
   if (event.typ === "ton") sound.effects[event.name]?.();
-  if (event.typ === "aktion") { scene?.action(event); sound.effects[event.art]?.(); setTimeout(() => sound.effects[event.treffer ? "treffer" : "daneben"](), 330); }
+  if (event.typ === "aktion") { const kind = scene?.action(event); (sound.effects[kind] || sound.effects[event.art])?.(); setTimeout(() => sound.effects[event.treffer ? "treffer" : "daneben"](), 330); }
 }
 
 async function play() {

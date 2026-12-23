@@ -1,65 +1,7 @@
-// The 3D blocks of the library. All blocks use a grid of one meter.
+// The 3D blocks of the library, part 1. All blocks use a grid of one meter.
 import * as T from "/web/vendor/three/three.min.js";
-
-const materials = new Map();
-export function mat(color, { rough = .75, metal = .15, glow = 0, map = null, clear = 1 } = {}) {
-  const key = [color, rough, metal, glow, map && map.uuid, clear].join();
-  if (!materials.has(key)) {
-    const m = new T.MeshStandardMaterial({ color: glow ? "#000" : color, roughness: rough, metalness: metal, map, transparent: clear < 1, opacity: clear });
-    if (glow) { m.emissive = new T.Color(color); m.emissiveIntensity = glow; }
-    materials.set(key, m);
-  }
-  return materials.get(key);
-}
-
-export function mesh(geometry, material, x = 0, y = 0, z = 0, shadow = true) {
-  const m = new T.Mesh(geometry, material);
-  m.position.set(x, y, z);
-  m.castShadow = shadow; m.receiveShadow = true;
-  return m;
-}
-const box = (w, h, d, m, x, y, z, s) => mesh(new T.BoxGeometry(w, h, d), m, x, y, z, s);
-const tube = (r, h, m, x, y, z, r2 = r, n = 20) => mesh(new T.CylinderGeometry(r2, r, h, n), m, x, y, z);
-
-export function canvasTexture(w, h, draw, repeat) {
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
-  draw(c.getContext("2d"), w, h);
-  const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
-  if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...repeat); }
-  return t;
-}
-
-export function random(seed) {
-  let s = [...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-}
-
-let crateMap, hazardMap, screenMap;
-function textures() {
-  if (crateMap) return;
-  crateMap = canvasTexture(256, 256, (c, w, h) => {
-    c.fillStyle = "#c8b898"; c.fillRect(0, 0, w, h);
-    c.strokeStyle = "#54463a"; c.lineWidth = 14; c.strokeRect(10, 10, w - 20, h - 20);
-    c.lineWidth = 5; c.strokeRect(34, 34, w - 68, h - 68);
-    c.fillStyle = "#54463a"; [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22]].forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); });
-    c.globalAlpha = .55; c.fillStyle = "#a8462a"; c.fillRect(60, 104, 136, 44); c.globalAlpha = 1;
-    c.fillStyle = "#f3e6c8"; c.font = "700 30px Barlow, sans-serif"; c.textAlign = "center"; c.fillText("FRACHT", w / 2, 137);
-    c.globalAlpha = .25; c.strokeStyle = "#2a2018"; c.lineWidth = 2;
-    for (let i = 0; i < 26; i++) { const x = (i * 71) % w, y = (i * 113) % h; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 18, y - 9); c.stroke(); }
-  });
-  hazardMap = canvasTexture(128, 32, (c, w, h) => { c.fillStyle = "#e5a93c"; c.fillRect(0, 0, w, h); c.fillStyle = "#1c1620"; for (let i = -1; i < 5; i++) { c.beginPath(); c.moveTo(i * 32, h); c.lineTo(i * 32 + 16, h); c.lineTo(i * 32 + 32, 0); c.lineTo(i * 32 + 16, 0); c.fill(); } });
-  screenMap = canvasTexture(256, 128, (c, w, h) => {
-    c.fillStyle = "#03181c"; c.fillRect(0, 0, w, h); c.strokeStyle = "#49e6e0"; c.lineWidth = 3;
-    c.beginPath(); for (let x = 0; x < 150; x++) c.lineTo(x + 10, 64 + Math.sin(x / 9) * 22 * Math.sin(x / 31)); c.stroke();
-    c.fillStyle = "#ffb03a"; for (let i = 0; i < 6; i++) c.fillRect(176, 18 + i * 17, 20 + ((i * 37) % 46), 8);
-    c.beginPath(); c.arc(212, 64, 0, 0, 7); c.stroke();
-  });
-}
-const screen = (w, h, x, y, z, tilt = 0) => {
-  const m = new T.MeshStandardMaterial({ color: "#000", emissive: "#fff", emissiveMap: screenMap, emissiveIntensity: 1.3 });
-  const s = mesh(new T.PlaneGeometry(w, h), m, x, y, z, false); s.rotation.x = tilt; return s;
-};
+import { ball, box, crateMap, hazardMap, mat, mesh, random, screen, textures, tube } from "./kit.js";
+import { FURNITURE } from "./furniture.js";
 
 // Each builder gets the group, the width, the height, the depth, a random function and the two light colors.
 const BUILD = {
@@ -105,7 +47,9 @@ const BUILD = {
     for (let i = 0; i < 9; i++) g.add(mesh(new T.SphereGeometry(.11 + r() * .05, 12, 10), mat(["#d9822b", "#8a5ac2", "#74a83a", "#c43c3c"][i % 4], { rough: .5 }), -w / 2 + .45 + i * (w - .9) / 8, .95, .1 + r() * .3));
     g.add(mesh(new T.SphereGeometry(.12, 12, 10), mat("#ffd890", { glow: 2.5 }), 0, h - .3, .4, false));
   },
-  saeule(g, w, h) { textures(); g.add(box(.7, h, .7, mat("#8a8078"), 0, h / 2, 0), box(.86, .24, .86, mat("#6d645e"), 0, .12, 0), box(.86, .24, .86, mat("#6d645e"), 0, h - .12, 0), box(.72, .26, .72, mat("#ffffff", { map: hazardMap }), 0, .9, 0)); },
+  saeule(g, w, h, d, r, lights, style) {
+    if (["edel", "stein", "holz", "weiss", "dschungel"].includes(style)) { const m = mat(style === "edel" ? "#b9a08a" : "#8a8488", { rough: .55 }); g.add(tube(.27, h - .5, m, 0, h / 2, 0, .32)); for (const [y, s] of [[.1, .84], [.28, .7], [h - .28, .7], [h - .1, .84]]) g.add(box(s, .2, s, m, 0, y, 0)); for (let i = 0; i < 10; i++) { const t = i / 10 * 6.283; g.add(tube(.03, h - .7, m, Math.cos(t) * .28, h / 2, Math.sin(t) * .28)); } return; }
+    textures(); g.add(box(.7, h, .7, mat("#8a8078"), 0, h / 2, 0), box(.86, .24, .86, mat("#6d645e"), 0, .12, 0), box(.86, .24, .86, mat("#6d645e"), 0, h - .12, 0), box(.72, .26, .72, mat("#ffffff", { map: hazardMap }), 0, .9, 0)); },
   felsen(g, w, h, d, r) { for (let i = 0; i < 4; i++) { const s = .38 + r() * .4, m = mesh(new T.IcosahedronGeometry(s, 1), mat(["#a8734a", "#8f5f3e", "#b98458"][i % 3], { rough: 1, metal: 0 }), -w / 2 + .4 + i * (w - .8) / 3, s * .55, (r() - .5) * .3); m.scale.y = .9 + r() * h * .6; m.rotation.y = r() * 6; m.material.flatShading = true; g.add(m); } },
   kaktus(g, w, h) { const m = mat("#5b8a4a", { rough: .9, metal: 0 }); const c = (r, l, x, y, z = 0) => mesh(new T.CapsuleGeometry(r, l, 6, 12), m, x, y, z); g.add(c(.17, h - .5, 0, h / 2)); const arm = c(.1, .4, .34, h * .62); g.add(arm); const a2 = c(.09, .16, .2, h * .45); a2.rotation.z = Math.PI / 2; g.add(a2, c(.09, .3, -.3, h * .72), mesh(new T.SphereGeometry(.1, 10, 8), mat("#ff7a9a", { glow: .8 }), 0, h + .02, 0)); },
   gleiter(g, w, h, d, r, [a, b]) {
@@ -116,17 +60,15 @@ const BUILD = {
   },
   kaefig(g, w, h, d, r, [a]) { g.add(box(w - .1, .1, d - .1, mat("#3a3f47", { metal: .6 }), 0, .05, 0), box(w - .1, .1, d - .1, mat("#3a3f47", { metal: .6 }), 0, h, 0)); for (let i = 0; i < 9; i++) for (const [x, z] of [[-w / 2 + .1 + i * (w - .2) / 8, d / 2 - .1], [-w / 2 + .1 + i * (w - .2) / 8, -d / 2 + .1], [-w / 2 + .1, -d / 2 + .1 + i * (d - .2) / 8], [w / 2 - .1, -d / 2 + .1 + i * (d - .2) / 8]]) g.add(tube(.03, h, mat("#9aa3a8", { metal: .8, rough: .3 }), x, h / 2, z, .03, 8)); g.add(box(.2, .2, .08, mat(a, { glow: 2 }), .5, h / 2, d / 2 - .05, false)); },
   holotisch(g, w, h, d, r, [, b]) { g.add(tube(.5, h, mat("#39424c", { metal: .5 }), 0, h / 2, 0, .8, 8), tube(.86, .08, mat("#556270", { metal: .5 }), 0, h, 0, .86, 8), tube(.68, .02, mat(b, { glow: 1.6 }), 0, h + .05, 0, .68, 32)); const planet = mesh(new T.IcosahedronGeometry(.32, 2), new T.MeshBasicMaterial({ color: b, wireframe: true, transparent: true, opacity: .55 }), 0, h + .62, 0, false); planet.name = "spin"; const ring = mesh(new T.TorusGeometry(.5, .012, 6, 48), mat(b, { glow: 2 }), 0, h + .62, 0, false); ring.rotation.x = 1.3; g.add(planet, ring); },
-  lampe(g, w, h, d, r, [a]) { g.add(tube(.2, .06, mat("#3a3f47", { metal: .6 }), 0, .03, 0), tube(.035, h, mat("#6b7480", { metal: .7 }), 0, h / 2, 0), mesh(new T.SphereGeometry(.17, 16, 12), mat(a, { glow: 3 }), 0, h, 0, false)); },
+  lampe(g, w, h, d, r, [a]) { g.add(tube(.2, .06, mat("#3a3f47", { metal: .6 }), 0, .03, 0), tube(.035, h, mat("#6b7480", { metal: .7 }), 0, h / 2, 0), ball(.17, mat(a, { glow: 3 }), 0, h, 0, false)); g.userData.light = [a, h, 9]; },
 };
 
-export function buildBlock(block, lights) {
+export function buildBlock(block, lights, style) {
   const group = new T.Group(), turned = block.dreh === 90 || block.dreh === 270;
   const w = turned ? block.t : block.b, d = turned ? block.b : block.t;
   textures();
-  (BUILD[block.typ] || BUILD.kiste)(group, w, block.h, d, random(block.id + block.typ + block.x + block.z), lights);
+  (BUILD[block.typ] || FURNITURE[block.typ] || BUILD.kiste)(group, w, block.h, d, random(block.id + block.typ + block.x + block.z), lights, style);
   group.position.set(block.x + block.b / 2, 0, block.z + block.t / 2);
   group.rotation.y = block.dreh * Math.PI / 180;
   return group;
 }
-
-export { box, tube };
