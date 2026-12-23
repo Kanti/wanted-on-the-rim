@@ -13,9 +13,9 @@ export const nice = (v) => NICE[v] || v[0].toUpperCase() + v.slice(1);
 
 const drawings = new Map();
 /** Return a new canvas with the figure. The drawing itself is slow, thus the page keeps the last drawings. */
-export function picture(look, { size = 176, weapon = null, part = true, detail = 1, label = "" } = {}) {
+export function picture(look, { size = 176, weapon = null, part = true, label = "" } = {}) {
   const [w, h] = Array.isArray(part) ? [part[2], part[3]] : part ? [1, 1] : [340, 420], key = JSON.stringify([look, weapon, part, size]);
-  if (!drawings.has(key)) { if (drawings.size > 160) drawings.clear(); const c = el("canvas", { width: size, height: Math.round(size * h / w) }); draw(c, look, weapon, part, detail); drawings.set(key, c); }
+  if (!drawings.has(key)) { if (drawings.size > 160) drawings.clear(); const c = el("canvas", { width: size, height: Math.round(size * h / w) }); draw(c, look, weapon, part); drawings.set(key, c); }
   const copy = el("canvas", { width: size, height: Math.round(size * h / w), role: "img", "aria-label": label }); copy.getContext("2d").drawImage(drawings.get(key), 0, 0); return copy;
 }
 export const itemPicture = (item, slot, size = 128) => (item ? drawItem(el("canvas", { class: "thing", width: size, height: size }), item, slot) : el("span", { class: "thing" }));

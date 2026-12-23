@@ -2,7 +2,7 @@
 import { drawWeapon } from "/web/shared/weapons.js";
 import { INK } from "/web/shared/paper.js";
 
-const RUST = "#c9552f", TEAL = "#2f9a98", SAND = "#d9b47a", CREAM = "#efe0c0", STEEL = "#9aa6ad", DARK = "#4d4758", GOLD = "#e5a93c", PLUM = "#7c5a96", GREEN = "#6f9a4c", GLASS = "#a9dfe4";
+const RUST = "#9a533b", TEAL = "#3d7f7e", SAND = "#b6a07c", CREAM = "#cfc5b2", STEEL = "#8a9196", DARK = "#433f4a", GOLD = "#bb9653", PLUM = "#695479", GREEN = "#678252", GLASS = "#9fc0c3";
 const round = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
 const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
 
@@ -18,7 +18,7 @@ const PICTURES = {
   schluessel: [[GOLD, "M42 40L88 86L80 94L70 84L62 92L52 82L60 74L34 48z"], [GOLD, round(28, 28, 22)], [DARK, round(24, 24, 8)]],
   haken: [[SAND, "M50 22Q78 14 84 34T92 74", 6], [STEEL, "M50 26V82M50 82Q20 80 18 50M50 82Q80 80 82 50", 9], [STEEL, "M18 38L8 56H28zM82 38L72 56H92z"], [RUST, box(40, 34, 20, 12)], [GOLD, round(50, 16, 10)], [INK, round(50, 16, 3)]],
   lupe: [[RUST, "M60 56L92 86L84 96L52 66z"], [STEEL, round(38, 38, 32)], [GLASS, round(38, 38, 22)], ["#ffffff", "M24 36Q26 24 38 22", 5]],
-  bombe: [[DARK, round(46, 60, 34)], [STEEL, "M56 22L74 36L68 44L48 30z"], [SAND, "M68 30Q78 8 92 20", 5], [GOLD, "M92 6L95 16L100 20L93 24L90 34L86 24L78 22L86 17z", 2], [RUST, box(26, 54, 40, 12)]],
+  bombe: [[DARK, box(26, 26, 48, 66)], [STEEL, box(34, 12, 32, 14)], [RUST, box(26, 40, 48, 12)], [STEEL, box(26, 72, 48, 8)], [GLASS, box(40, 56, 20, 10)], [GOLD, "M66 18H84V44", 5]],
   sprechen: [[CREAM, "M10 12H90V66H52L30 90V66H10z"], [TEAL, "M24 30H76M24 46H60", 7]],
   papier: [[CREAM, "M18 6H66L84 24V94H18z"], [SAND, "M66 6V24H84z"], [DARK, "M30 36H70M30 48H70M30 60H54", 5], [RUST, round(62, 76, 10)]],
   werkzeug: [[SAND, "M34 34V18H66V34", 8], [RUST, box(8, 34, 84, 52)], [DARK, box(8, 52, 84, 8)], [GOLD, box(42, 48, 16, 16)]],
@@ -32,7 +32,7 @@ const PICTURES = {
   koffer: [[DARK, "M36 28V12H64V28", 8], [SAND, box(6, 28, 88, 60)], [RUST, box(20, 28, 10, 60)], [RUST, box(70, 28, 10, 60)], [GOLD, box(43, 48, 14, 14)]],
   musik: [[RUST, box(6, 26, 24, 54)], [CREAM, "M30 26L40 32V74L30 80zM40 32L50 26V80L40 74zM50 26L60 32V74L50 80zM60 32L70 26V80L60 74z"], [TEAL, box(70, 26, 24, 54)], [INK, "M12 38H22M12 50H22M12 62H22", 4], [CREAM, round(82, 42, 4)], [CREAM, round(82, 56, 4)]],
   kessel: [[RUST, "M20 88Q30 70 38 88Q46 66 54 88Q62 70 80 88z"], [DARK, "M12 34H88Q90 78 50 80Q10 78 12 34z"], [STEEL, box(8, 28, 84, 10)], [CREAM, "M36 20Q30 12 38 4M56 20Q50 12 58 4", 5]],
-  tier: [[SAND, "M20 88Q10 56 34 50Q30 20 38 6Q50 14 48 40H56Q56 14 68 8Q74 24 66 50Q90 60 80 88z"], [INK, round(42, 60, 4)], [INK, round(62, 60, 4)], [RUST, "M48 68H56L52 74z"], [CREAM, "M40 88Q52 74 64 88z", 3]],
+  tier: [[SAND, "M50 48Q72 50 78 72Q80 92 62 88Q50 82 38 88Q20 92 22 72Q28 50 50 48z"], [SAND, round(16, 46, 10)], [SAND, round(37, 26, 11)], [SAND, round(63, 26, 11)], [SAND, round(84, 46, 10)]],
   stiefel: [[DARK, "M30 8H64V52L88 64Q94 68 94 84H30z"], [STEEL, box(26, 84, 70, 10)], [RUST, box(26, 14, 42, 12)], [GOLD, "M34 40H60M34 52H62", 5]],
 };
 
@@ -47,7 +47,10 @@ export function drawItem(canvas, item, slot) {
     const shape = new Path2D(path);
     // A path without an area is a line. The dark line below makes its outline.
     if (!/z/i.test(path)) { for (const [stroke, width] of [[INK, line + 5], [color, line]]) { c.strokeStyle = stroke; c.lineWidth = width; c.stroke(shape); } continue; }
-    c.fillStyle = color; c.fill(shape); c.strokeStyle = INK; c.lineWidth = line ?? 4; c.stroke(shape);
+    c.fillStyle = color; c.fill(shape);
+    // The same hard shadow at the right side as on the figures.
+    c.save(); c.clip(shape); c.fillStyle = "rgba(18,12,30,.42)"; c.fillRect(0, 0, 100, 100); c.translate(-6, -3); c.fillStyle = color; c.fill(shape); c.restore();
+    c.strokeStyle = INK; c.lineWidth = (line ?? 4) * .7; c.stroke(shape);
   }
   c.setTransform(1, 0, 0, 1, 0, 0); return canvas;
 }

@@ -4,8 +4,10 @@ import { parts, tall, WIDTH, HEIGHT, CENTER, NECK, ARM } from "/web/shared/figur
 import { mat, mesh, box, tube, canvasTexture, random } from "./kit.js";
 import { buildBlock } from "./blocks.js";
 
-const SCALE = 1.95 / HEIGHT;
-const ZONE_COLORS = ["#3ad0d8", "#ffb03a", "#c06aff", "#7ddc6a", "#ff7a9a"];
+const SCALE = 2.04 / HEIGHT;
+// The figures have some light of their own. Thus the players can see them in a dark room.
+const GLOW = .6;
+const ZONE_COLORS = ["#5bb8bc", "#d6a04a", "#a98ac8", "#8fb37c", "#cc8296"];
 // The look of a shot or a throw: kind and color. A weapon that is not in this list fires bolts.
 const SHOTS = {
   betaeuber: ["blitz", "#7dff9a"], ionenkarabiner: ["blitz", "#a88aff"], praezisionsgewehr: ["strahl", "#8af4ff"], armbrust: ["pfeil", "#ffe08a"], harpune: ["leine", "#d5dde2"],
@@ -134,7 +136,7 @@ class Paper {
     this.flip.clear(); this.size = tall(this.data.aussehen);
     const layers = parts(this.data.aussehen, this.data.waffe, 1.5), make = (canvas, pivot, z) => {
       const t = new T.CanvasTexture(canvas); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
-      const m = new T.MeshStandardMaterial({ map: t, alphaTest: .5, side: T.DoubleSide, color: "#8d8782", roughness: 1, metalness: 0, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: .4 });
+      const m = new T.MeshStandardMaterial({ map: t, alphaTest: .5, side: T.DoubleSide, color: "#8d8782", roughness: 1, metalness: 0, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: GLOW });
       const joint = new T.Group(), plane = new T.Mesh(new T.PlaneGeometry(WIDTH * SCALE, HEIGHT * SCALE), m); plane.castShadow = true;
       const px = (pivot[0] - CENTER) * SCALE, py = (HEIGHT - 8 - pivot[1]) * SCALE;
       joint.position.set(px, py, z); plane.position.set((WIDTH / 2 - CENTER) * SCALE - px, (HEIGHT / 2 - 8) * SCALE - py, 0); joint.add(plane); joint.userData.plane = plane; this.flip.add(joint); return joint;
@@ -164,7 +166,7 @@ class Paper {
     const breath = Math.sin(t * 1.9) * (1 - this.lie); this.body.scale.y = 1 + breath * .008; this.head.position.y = (HEIGHT - 8 - NECK[1]) * SCALE + breath * .011 + Math.abs(Math.sin(time * 13)) * .02 * this.talk; this.head.rotation.z = Math.sin(t * .8) * .035 + Math.sin(time * 9) * .05 * this.talk;
     this.arm.rotation.z = -.5 + Math.sin(t * 1.3) * .03 + Math.min(1, this.aim * 2) * .62 + (d.feind ? .28 : 0) + Math.sin(time * 7) * .08 * this.talk;
     this.flip.position.x = Math.sin(time * 60) * .05 * this.hurt;
-    for (const j of [this.body, this.head, this.arm]) { const m = j.userData.plane.material; m.emissiveIntensity = .4 + this.hurt * 1.4 - (d.tot ? .25 : 0); }
+    for (const j of [this.body, this.head, this.arm]) { const m = j.userData.plane.material; m.emissiveIntensity = GLOW + this.hurt * 1.4 - (d.tot ? .25 : 0); }
     // Lean back when the camera is above, so that the faces stay visible.
     const height = Math.atan2(camera.position.y - 1, camera.position.z - this.group.position.z); this.tilt.rotation.x = -Math.min(.8, Math.max(0, height - .25)) * .85;
     this.ring.scale.setScalar(1 + Math.sin(time * 4) * .05);
@@ -174,13 +176,19 @@ class Paper {
   dispose() { this.flip.traverse((o) => { if (o.material) { o.material.map?.dispose(); o.material.dispose(); o.geometry.dispose(); } }); }
 }
 
+/** The last step of each picture: less color, more contrast, and dark corners. */
+function graded(pass) {
+  const m = pass.material, grade = "float grey = dot(gl_FragColor.rgb, vec3(.3, .59, .11)); gl_FragColor.rgb = (mix(vec3(grey), gl_FragColor.rgb, .8) - .5) * 1.1 + .5; gl_FragColor.rgb *= 1. - .5 * smoothstep(.45, .95, length(vUv - .5) * 1.25);";
+  m.fragmentShader = m.fragmentShader.replace(/}\s*$/, `${grade}}`); return pass;
+}
+
 export class Scene {
   constructor(canvas, labels) {
     this.canvas = canvas; this.labels = labels; this.figures = new Map(); this.tags = new Map(); this.effects = []; this.quality = 2; this.slow = 0; this.fight = 0; this.shake = 0;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.toneMapping = T.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.15; this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1; this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(36, 16 / 9, .1, 200); this.look = new T.Vector3(6, 1, 3); this.focus = 0;
-    this.composer = new T.EffectComposer(this.renderer); this.composer.addPass(new T.RenderPass(this.scene, this.camera)); this.bloom = new T.UnrealBloomPass(new T.Vector2(640, 360), .55, .6, .82); this.composer.addPass(this.bloom); this.composer.addPass(new T.OutputPass());
+    this.composer = new T.EffectComposer(this.renderer); this.composer.addPass(new T.RenderPass(this.scene, this.camera)); this.bloom = new T.UnrealBloomPass(new T.Vector2(640, 360), .55, .6, .82); this.composer.addPass(this.bloom); this.composer.addPass(graded(new T.OutputPass()));
     this.flashes = [1, 2, 3].map(() => { const light = new T.PointLight("#ffffff", 0, 5, 1.5); this.scene.add(light); return light; });
     this.last = performance.now(); this.time = 0;
     addEventListener("resize", () => this.resize()); this.resize();
@@ -222,8 +230,8 @@ export class Scene {
     for (const door of room.tueren) g.add(wild ? this.path(door, room, a) : this.door(door, room, a, b));
     let lamps = 0; for (const block of room.bloecke) { const m = buildBlock(block, room.licht, room.stil); g.add(m); const [color, y, power] = m.userData.light || []; if (color && lamps++ < 3) { const l = new T.PointLight(color, power, 6, 1.6); l.position.set(m.position.x, y, m.position.z + .3); g.add(l); } }
     if (room.schild) { const s = sign(room.schild, b); s.position.set(signX, room.aussen ? 3.3 : 2.62, room.aussen ? .1 : .24); s.scale.setScalar(.72); if (wild) g.add(tube(.05, 3, mat("#5b4030"), signX - .9, 1.5, .02), tube(.05, 3, mat("#5b4030"), signX + .9, 1.5, .02)); this.neon = s; g.add(s); } else this.neon = null;
-    g.add(new T.HemisphereLight(room.aussen ? "#a98ad0" : "#8a90b0", "#4a3428", room.aussen ? 1.35 : 1.0));
-    const sun = new T.DirectionalLight(room.aussen ? "#ffd2a0" : "#ffe8cc", room.aussen ? 2.2 : 1.5); sun.position.set(w * .2, 9, d + 5); sun.target.position.set(w / 2, 0, d / 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -w, right: w, top: 10, bottom: -10, far: 40 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03; g.add(sun, sun.target);
+    g.add(new T.HemisphereLight(room.aussen ? "#a98ad0" : "#8a90b0", "#4a3428", room.aussen ? .95 : .7));
+    const sun = new T.DirectionalLight(room.aussen ? "#ffd2a0" : "#ffe8cc", room.aussen ? 1.8 : 1.2); sun.position.set(w * .2, 9, d + 5); sun.target.position.set(w / 2, 0, d / 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -w, right: w, top: 10, bottom: -10, far: 40 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03; g.add(sun, sun.target);
     for (const [color, x, z] of [[a, w * .2, 1.6], [b, w * .82, d * .55]]) { const l = new T.PointLight(color, 34, 14, 1.5); l.position.set(x, 2.9, z); g.add(l); }
     this.alarm = new T.PointLight("#ff2a1a", 0, 26, 1.1); this.alarm.position.set(w / 2, 3.6, d / 2); g.add(this.alarm);
     const dust = new T.BufferGeometry(), p = new Float32Array(420); for (let i = 0; i < 420; i += 3) { p[i] = r() * w; p[i + 1] = r() * 3.6; p[i + 2] = r() * d; } dust.setAttribute("position", new T.BufferAttribute(p, 3)); this.dust = new T.Points(dust, new T.PointsMaterial({ color: "#ffe2b8", size: .028, transparent: true, opacity: .5, depthWrite: false })); g.add(this.dust);

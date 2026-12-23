@@ -23,7 +23,7 @@ export function lookSheet(get, library, act) {
     const tiles = options.map((value) => {
       const box = el("span", { class: colors ? "swatch" : part === "statur" ? "mini tall" : "mini" }), next = { ...look, [part]: value };
       if (colors) box.style.background = swatch(part, value, look);
-      else jobs.push({ box, run: () => { const c = picture(next, { size: 132, part: VIEWS[part] || true, detail: .75 }); if (part === "statur") c.style.height = `${tall(next) / 1.14 * 100}%`; box.append(c); } });
+      else jobs.push({ box, run: () => { const c = picture(next, { size: 132, part: VIEWS[part] || true }); if (part === "statur") c.style.height = `${tall(next) / 1.14 * 100}%`; box.append(c); } });
       return el("button", { role: "radio", "aria-checked": String(look[part] === value), onclick: () => set(value) }, box, nice(value));
     });
     if (jobs.length) { jobs[0].first = true; later(jobs); }
