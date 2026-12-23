@@ -87,13 +87,13 @@ class Demo:
         role = self.rng.choice(ROLES)
         taken = " ".join(f["name"] for f in c["figuren"].values())
         free = [n.split()[0] for n in NAMES if n.split()[0] not in taken] or ["Die Fremde"]
-        people = [{"name": self.rng.choice(free), "rolle": role[0], "haltung": role[1], "gefahr": role[2], "ziel": role[4],
+        people = [{"name": self.rng.choice(free), "rolle": role[0], "haltung": role[1], "gefahr": role[2], "waffe": "blaster", "ziel": role[4],
                    "geheimnis": role[5], "stimme": role[3], "aussehen": {"art": "droide"} if "droide" in role[3] else {}}]
         if done % 2 == 1 or done == 0:
             for i in range(min(3, budget)):
                 thug, voice = self.rng.choice(THUGS)
                 people.append({"name": f"{thug} {i + 1}", "rolle": f"{thug} der Schwarzen Reederei", "haltung": "misstrauisch",
-                               "gefahr": min(2, budget) if i == 0 else 1, "ziel": "die Crew im Auge behalten", "geheimnis": "", "stimme": voice,
+                               "gefahr": min(2, budget) if i == 0 else 1, "waffe": self.rng.choice(["blaster", "schockstab"]), "ziel": "die Crew im Auge behalten", "geheimnis": "", "stimme": voice,
                                "aussehen": {"art": "droide", "kleidung": "panzer"} if "droide" in voice else {"kleidung": "uniform"}})
         return {"ort": place, "name": library.PLACES[place]["name"], "groesse": "mittel", "gegenstaende": "viele",
                 "bestimmte_gegenstaende": [{"name": "Versiegelte Frachtpapiere", "sichtbarkeit": "versteckt", "wichtig": True, "platz": ""},

@@ -31,7 +31,7 @@ class LocalBrain:
     async def available(self):
         return bool(config.LOCAL_URL)
 
-    async def stream(self, system, prompt, schema=None, good=False, max_tokens=700):
+    async def stream(self, system, prompt, schema=None, good=False, max_tokens=700, think=False):
         self.session = self.session or aiohttp.ClientSession()
         body = {"model": config.LOCAL_MODEL, "stream": True, "temperature": 0.8, "max_tokens": max_tokens,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
@@ -58,14 +58,17 @@ class LocalBrain:
 
 
 class ClaudeBrain:
-    """The Claude Code CLI. One started process always waits for the next prompt, because the start is slow."""
+    """The Claude Code CLI. Some started processes always wait for the next prompt, because the start is slow."""
 
     name = "claude"
     label = "Claude Code"
 
     def __init__(self, system):
         self.system = system
-        self.waiting = {}
+        self.waiting = {}  # model -> started processes that wait for a prompt
+        self.starts = asyncio.Lock()
+        self.closed = False
+        self.refills = set()
 
     async def available(self):
         return bool(config.CLAUDE_BIN)
@@ -81,24 +84,35 @@ class ClaudeBrain:
             env["HOME"] = str(home)
         return await asyncio.create_subprocess_exec(
             config.CLAUDE_BIN, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-            "--include-partial-messages", "--model", model, "--system-prompt", self.system, "--tools", "",
+            "--include-partial-messages", "--model", model, "--effort", "low", "--system-prompt", self.system, "--tools", "",
             "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--disable-slash-commands",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             cwd=work, env=env, limit=2 ** 22)
 
     async def warm_up(self):
-        for model in {config.CLAUDE_FAST, config.CLAUDE_GOOD}:
-            if model not in self.waiting:
-                self.waiting[model] = await self._start(model)
+        async with self.starts:
+            for _ in range(config.CLAUDE_READY):
+                for model in dict.fromkeys((config.CLAUDE_FAST, config.CLAUDE_GOOD)):
+                    ready = self.waiting.setdefault(model, [])
+                    ready[:] = [p for p in ready if p.returncode is None]
+                    if len(ready) < config.CLAUDE_READY and not self.closed:
+                        ready.append(await self._start(model))
 
-    async def stream(self, system, prompt, schema=None, good=False, max_tokens=700):
+    async def stream(self, system, prompt, schema=None, good=False, max_tokens=700, think=False):
         model = config.CLAUDE_GOOD if good else config.CLAUDE_FAST
-        process = self.waiting.pop(model, None)
-        if not process or process.returncode is not None:
-            process = await self._start(model)
+        ready = [p for p in self.waiting.get(model, []) if p.returncode is None]
+        process = ready[0] if ready else await self._start(model)
+        self.waiting[model] = ready[1:]
+        # Start the next process now, because the next prompt often comes immediately after this one.
+        refill = asyncio.get_running_loop().create_task(self._refill())
+        self.refills.add(refill)
+        refill.add_done_callback(self.refills.discard)
         if schema:
             prompt += ("\n\nAntworte nur mit einem JSON-Objekt, ohne Codeblock und ohne weiteren Text. "
                        "Halte die Reihenfolge der Felder ein. Schema:\n" + json.dumps(schema, ensure_ascii=False))
+        if not think:
+            # New models decide on their own to think before the answer. This takes some seconds, and the players have to wait.
+            prompt += "\n\nAntworte sofort, ohne vorher nachzudenken."
         message = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}}
         done = False
         try:
@@ -123,14 +137,14 @@ class ClaudeBrain:
             if process.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
                     process.kill()
-            asyncio.get_running_loop().create_task(self._refill())
 
     async def _refill(self):
         with contextlib.suppress(Exception):
             await self.warm_up()
 
     async def close(self):
-        for process in self.waiting.values():
+        self.closed = True
+        for process in [p for ready in self.waiting.values() for p in ready]:
             if process.returncode is None:
                 process.kill()
 
@@ -155,7 +169,7 @@ class Brains:
     def status(self):
         return {"name": self.active.label if self.active else None, "fehler": self.last_error}
 
-    async def stream(self, prompt, schema=None, good=False, max_tokens=700):
+    async def stream(self, prompt, schema=None, good=False, max_tokens=700, think=False):
         async with self.lock:
             for brain in self.brains:
                 if self.paused.get(brain.name, 0) > time.time() or not await brain.available():
@@ -163,7 +177,7 @@ class Brains:
                 started = False
                 begin = time.time()
                 try:
-                    async for text in brain.stream(self.system, prompt, schema, good, max_tokens):
+                    async for text in brain.stream(self.system, prompt, schema, good, max_tokens, think):
                         if not started:
                             started = True
                             self.active = brain

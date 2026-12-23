@@ -51,8 +51,8 @@ EFFECTS = ("schaden", "heilung", "position", "information", "stimmung", "gegenst
            "gegenstand_beschaedigen", "alarm", "nichts")
 EFFECT = obj(typ=enum(*EFFECTS), ziel=STR, wert=STR)
 MOODS = ("feindlich", "misstrauisch", "neutral", "freundlich")
-NPC = obj(name=STR, rolle=STR, haltung=enum(*MOODS), gefahr={"type": "integer", "enum": [1, 2, 3]}, ziel=STR, geheimnis=STR,
-          stimme=arr(STR, 3), aussehen=LOOK)
+NPC = obj(name=STR, rolle=STR, haltung=enum(*MOODS), gefahr={"type": "integer", "enum": [1, 2, 3]}, waffe=enum("faeuste", *(i["id"] for i in library.ITEMS["waffe"])),
+          ziel=STR, geheimnis=STR, stimme=arr(STR, 3), aussehen=LOOK)
 
 CHARACTER = obj(name=STR, konzept=STR, grosse_staerke=STR, kleine_staerke_1=STR, kleine_staerke_2=STR, schwaeche=STR,
                 waffe=ITEM_IDS["waffe"], waffe_zusatz=ADDON, schutz=ITEM_IDS["schutz"], gadget_1=ITEM_IDS["gadget"],
@@ -177,10 +177,10 @@ class GameMaster:
         self.demo = Demo(rng)
         self.rng = rng
 
-    async def _json(self, prompt, schema, good=False, max_tokens=900, on_text=None):
+    async def _json(self, prompt, schema, max_tokens=900, on_text=None, think=False):
         for attempt in range(2):
             text = ""
-            async for part in self.brains.stream(prompt, schema, good, max_tokens):
+            async for part in self.brains.stream(prompt, schema, True, max_tokens, think):
                 text += part
                 if on_text:
                     on_text(text)
@@ -231,7 +231,7 @@ Mach daraus eine Spielfigur.
 Erlaubte Gegenstände:
 {catalog}
 Erlaubte Zusätze: {', '.join(f"{a['id']} ({a['name']})" for a in library.ITEMS['zusatz'])}"""
-        data = await self._try(self._json(prompt, CHARACTER, good=True), lambda: self.demo.character(name, text))
+        data = await self._try(self._json(prompt, CHARACTER), lambda: self.demo.character(name, text))
         return self.fix_character(data, name, text)
 
     def fix_character(self, d, name, text):
@@ -276,7 +276,7 @@ Jeder Text hat höchstens zwei Sätze."""
         schema = obj(titel=STR, thema=STR, gegenspieler=obj(name=STR, beschreibung=STR, ziel=STR),
                      fraktionen=arr(obj(name=STR, beschreibung=STR), 2), wendepunkte=arr(obj(titel=STR, text=STR), points),
                      bedrohung=obj(name=STR, beschreibung=STR))
-        data = await self._try(self._json(prompt, schema, good=True, max_tokens=1600), lambda: self.demo.campaign(c, points))
+        data = await self._try(self._json(prompt, schema, max_tokens=1600, think=True), lambda: self.demo.campaign(c, points))
         demo = self.demo.campaign(c, points)
         villain = {**demo["gegenspieler"], **{k: v for k, v in (data.get("gegenspieler") or {}).items() if v}}
         plot = [p for p in data.get("wendepunkte") or [] if p.get("titel")][:points]
@@ -302,11 +302,12 @@ Plane die nächste Szene. {hint}
 - name: Eigenname des Orts. Bisherige Orte: {known}. Kehrt die Crew an einen zurück, benutze genau diesen Namen.
 - bestimmte_gegenstaende: 1 bis 3, die für die Szene zählen. wichtig ist wahr, wenn die Story ohne den Gegenstand stockt. platz nur, wenn der Ort feststeht, sonst leer.
 - figuren: 1 bis 4 Figuren, die im Raum sind. Bekannte Figuren: {friends}. Die Summe von gefahr aller feindlichen Figuren ist höchstens {budget}. gefahr 1 ist ein Handlanger, 2 ein Profi, 3 ein Elitegegner.
+- waffe: was die Figur im Kampf benutzt, passend zu ihrer Rolle.
 - geheimnis: etwas, das die Figur weiß oder verbirgt, passend zum nächsten Wendepunkt.
 - stimme: Schlagworte aus: {VOICE_TAGS}.
 - ziel: was die Crew hier will oder was auf sie zukommt, ein Satz.
 - reise: wahr, wenn die Crew mit dem Frachter zu diesem Ort fliegt."""
-        data = await self._try(self._json(prompt, SCENE, good=True, max_tokens=1600), lambda: self.demo.scene(c, budget))
+        data = await self._try(self._json(prompt, SCENE, max_tokens=1600, think=True), lambda: self.demo.scene(c, budget))
         return data if data.get("ort") and data.get("name") else self.demo.scene(c, budget)
 
     def opening(self, c, notes, hint):
@@ -327,7 +328,7 @@ Erzähle den Beginn dieser Szene in drei bis fünf kurzen Sätzen: was die Crew 
 [{figure['id']}] {figure['name']} sagt: „{text}“{fix}
 
 Deute den Satz als Antrag an die Engine.
-- bestaetigung: ein kurzer Satz in Du-Form an {figure['name']}, der wiederholt, was du verstanden hast, etwa „Du schießt auf die Wache bei der Tür.“ Bei brenzligen Dingen darf ein allgemeiner Warnton mitschwingen. Verrate keine Folgen.
+- bestaetigung: ein kurzer Satz in Du-Form an {figure['name']}, höchstens 15 Wörter, der genau diese Aktion wiederholt und Ziel oder Ort mit Namen nennt. Bei brenzligen Dingen darf ein allgemeiner Warnton mitschwingen. Verrate keine Folgen.
 - art: probe, wenn etwas schiefgehen kann. ohne_probe für alles Einfache. suche für das Durchsuchen von Einrichtung oder Raum. gespraech, wenn {figure['name']} normal mit jemandem redet, ohne ihn überzeugen, täuschen oder einschüchtern zu wollen. frage für eine Frage an den Spielleiter. ortswechsel, wenn die Crew den Ort verlassen will. unmoeglich, wenn es in dieser Welt oder Lage nicht geht. unklar nur, wenn wirklich offen ist, wer oder was gemeint ist. {'absprache, wenn der Satz an die anderen Spieler am Tisch geht und keine Aktion ist.' if open_mic else 'absprache kommt hier nicht vor.'}
 - angriff: wahr, wenn {figure['name']} jemanden verletzen oder ausschalten will.
 - ziel: genau eine ID einer Figur oder Einrichtung aus der Szene, sonst leer.
@@ -384,8 +385,8 @@ Deute den Satz als Antrag an die Engine.
 MELDUNG DER ENGINE
 {report}
 
-Erzähle dieses Ergebnis in {length}. Halte dich genau an die Meldung. Wenn es passt, reagiert eine anwesende Figur mit einem Satz."""
-        return self.tell(c, prompt, lambda: self.demo.result(c, figure, action, report), good=not c.get("kampf"), max_tokens=300)
+Erzähle dieses Ergebnis in {length}. Halte dich genau an die Meldung: Ein Fehlschlag trifft niemanden und bringt nicht, was gewollt war. Wenn es passt, reagiert eine anwesende Figur mit einem Satz."""
+        return self.tell(c, prompt, lambda: self.demo.result(c, figure, action, report), max_tokens=300)
 
     def talk(self, c, figure, action):
         kind = ("Beantworte die Frage als Erzähler in ein bis drei Sätzen. Sag nur, was die Figur sehen oder wissen kann."
@@ -408,9 +409,9 @@ Die Gegner sind am Zug. MELDUNG DER ENGINE
 Erzähle das in ein bis zwei kurzen Sätzen. Halte dich genau an die Meldung."""
         return self.tell(c, prompt, lambda: self.demo.enemies(report), good=False, max_tokens=200)
 
-    def moment(self, c, task, fallback, good=True, max_tokens=400):
+    def moment(self, c, task, fallback, max_tokens=400):
         """Tell one special moment, for example a pause, a return or a review."""
-        return self.tell(c, f"{context(c, 20)}\n\n{task}", lambda: [(None, fallback)], good=good, max_tokens=max_tokens)
+        return self.tell(c, f"{context(c, 20)}\n\n{task}", lambda: [(None, fallback)], max_tokens=max_tokens)
 
     async def aftermath(self, c):
         """Find out what the last actions changed in the story."""
@@ -464,7 +465,7 @@ Erfinde eine neue Figur für denselben Spieler. Sie geht in eine ähnliche Richt
 - frage bleibt leer.
 {reason}"""
             schema = obj(**CHARACTER["properties"], twist=STR, last=STR)
-            data = await self._try(self._json(prompt, schema, good=True, max_tokens=1200), lambda: self.demo.successor(dead))
+            data = await self._try(self._json(prompt, schema, max_tokens=1200, think=True), lambda: self.demo.successor(dead))
             figure = self.fix_character(data, None, dead.get("beschreibung", ""))
             figure["twist"] = short(data.get("twist") or "Fremde Ähnlichkeit.", 300)
             figure["last"] = short(data.get("last") or "Schulden bei den falschen Leuten.", 200)

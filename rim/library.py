@@ -23,6 +23,12 @@ BY_ID = {item["id"]: {**item, "slot": slot} for slot in SLOTS for item in ITEMS[
 ADDONS = {addon["id"]: addon for addon in ITEMS["zusatz"]}
 
 
+def weapon(item_id):
+    """Return the weapon with this ID, or None for a figure that has no weapon."""
+    item = BY_ID.get(item_id) if isinstance(item_id, str) else None
+    return item if item and item["slot"] == "waffe" else None
+
+
 def make_item(item_id, addon_id=None):
     """Make an item instance. An item and an addon together are a variant."""
     base = BY_ID.get(item_id)

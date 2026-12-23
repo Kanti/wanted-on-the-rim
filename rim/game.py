@@ -520,7 +520,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                 figure = self.new_figure("npc", {
                     "name": name, "konzept": short(entry.get("rolle"), 60), "stimme": entry.get("stimme"),
                     "aussehen": library.normalize_look(entry.get("aussehen"), self.rng)},
-                    haltung=attitude, gefahr=level, ziel=short(entry.get("ziel"), 150), geheimnis=short(entry.get("geheimnis"), 250),
+                    haltung=attitude, gefahr=level, waffe=entry.get("waffe"), ziel=short(entry.get("ziel"), 150), geheimnis=short(entry.get("geheimnis"), 250),
                     wichtig=not re.search(r"\d", name))
             self._place(figure, self.rng.choice(self.room["zonen"][1:] or self.room["zonen"])["id"])
 
@@ -768,8 +768,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             if visible:
                 await self._show_dice(figure, action, roll)
                 if action["angriff"]:
-                    weapon = item if item and item["slot"] == "waffe" else None
-                    animation = {"art": "schuss" if not weapon or "nah" not in weapon["tags"] else "schlag", "von": figure["id"],
+                    animation = {"art": "schuss" if item and "schuss" in item["tags"] else "schlag", "von": figure["id"],
                                  "nach": action["ziel"], "treffer": roll["erfolg"]}
             effects = list(action["folgen"][hits]) + (list(action["folgen"][side]) if side else [])
             if action["art"] == "suche":
@@ -1037,7 +1036,13 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             self.push()
             await self.stage.wait(DICE_TIME)
             who = leader["name"] if len(group) == 1 else _list([e["name"] for e in group])
-            report = [f"{who} {'greift' if len(group) == 1 else 'greifen'} {target['name']} an."]
+            weapon = library.weapon(leader.get("waffe"))
+            shot = bool(weapon and "schuss" in weapon["tags"])
+            if not shot and leader["zone"] != target["zone"]:
+                self._place(leader, target["zone"])
+                self.push()
+            report = [f"{who} {'greift' if len(group) == 1 else 'greifen'} {target['name']} an, "
+                      + (f"ein Schuss ({weapon['name']})." if shot else f"im Nahkampf ({weapon['name'] if weapon else 'mit den Fäusten'}).")]
             if roll["erfolg"]:
                 report += self._hurt(target, 2 if leader.get("gefahr", 1) >= 3 or (leader.get("gefahr") == 2 and roll["neben"] == "vorteil") else 1)
             else:
@@ -1049,7 +1054,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                     report.append(f"{leader['name']} geht in Deckung und ist jetzt {zones[cover[0]]['name']}.")
             elif roll["neben"] == "bedrohung":
                 report.append(f"{leader['name']} gerät dabei kurz aus dem Tritt.")
-            self.stage.send_tv("aktion", art="schuss", von=leader["id"], nach=target["id"], treffer=roll["erfolg"])
+            self.stage.send_tv("aktion", art="schuss" if shot else "schlag", von=leader["id"], nach=target["id"], treffer=roll["erfolg"])
             await self.stage.wait(0.35)
         self.push()
         self.note(" ".join(report))
@@ -1075,7 +1080,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         self.note("Das Gefecht ist vorbei.")
         self.stage.send_tv("ton", name="ruhe")
         self.push()
-        self.speak(self.rng.choice(["Dann ist es plötzlich still.", "Der Rauch verzieht sich. Es ist vorbei.", "Stille. Nur das Neonlicht summt noch."]))
+        self.speak(self.rng.choice(["Dann ist es plötzlich still.", "Die Luft ist raus. Fürs Erste ist es vorbei.", "Stille. Nur das Neonlicht summt noch."]))
         await self.stage.silence()
         self._examine_story()
 
@@ -1442,7 +1447,9 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
 
     def _public_figure(self, f):
         gear = f.get("ausruestung") or {}
-        weapon = (gear.get("waffe") or {}).get("id") or ("blaster" if f["art"] == "npc" and f.get("haltung") in ("feindlich", "misstrauisch") else None)
+        weapon = (gear.get("waffe") or {}).get("id")
+        if f["art"] == "npc" and f.get("haltung") in ("feindlich", "misstrauisch") and library.weapon(f.get("waffe")):
+            weapon = f["waffe"]
         view = {"id": f["id"], "art": f["art"], "name": f["name"], "konzept": f["konzept"], "aussehen": f["aussehen"], "waffe": weapon,
                 "zone": f["zone"], "platz": f["platz"], "liegt": f["tot"] or f["wunden"] >= rules.max_wounds(f), "tot": f["tot"],
                 "feind": f.get("haltung") == "feindlich"}

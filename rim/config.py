@@ -21,6 +21,8 @@ CLAUDE_BIN = os.environ.get("RIM_CLAUDE_BIN", "")
 CLAUDE_TOKEN = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
 CLAUDE_FAST = os.environ.get("RIM_CLAUDE_FAST", "haiku")
 CLAUDE_GOOD = os.environ.get("RIM_CLAUDE_GOOD", "sonnet")
+# Number of started processes for each model that wait for the next prompt. Each process uses about 200 MB of memory.
+CLAUDE_READY = max(1, int(os.environ.get("RIM_CLAUDE_READY", "2")))
 
 SPEECH = _flag("RIM_SPEECH", True)
 SPEECH_THREADS = int(os.environ.get("RIM_SPEECH_THREADS", "2"))
