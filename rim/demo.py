@@ -155,7 +155,7 @@ class Demo:
 
     def _cell(self, c, story, budget):
         """After a defeat, the crew wakes up in a cell and must find a way out."""
-        people = [r for r in DATA["rollen"] if "gefaengnis" in r["orte"]] + [{**DATA["schlaeger"][1], "rolle": "Wache", "haltung": "misstrauisch", "ziel": "keinen Ärger bekommen", "geheimnis": "Die Wache hasst diese Arbeit."}]
+        people = [r for r in DATA["rollen"] if "gefaengnis" in r["orte"]] + [{**DATA["schlaeger"][1], "rolle": "Wache", "haltung": "misstrauisch", "ziel": "keinen Ärger bekommen", "geheimnis": "Die Wache hat seit drei Monaten keinen Lohn gesehen."}]
         taken = " ".join(f["name"] for f in c["figuren"].values())
         return {"ort": "gefaengnis", "name": f"Zellentrakt {c.get('szene', 0) + 1}", "groesse": "klein", "gegenstaende": "wenige",
                 "bestimmte_gegenstaende": [{"name": "Schlüsselkarte der Wache", "sichtbarkeit": "versteckt", "wichtig": True, "platz": ""}, {"name": "Medikit", "sichtbarkeit": "versteckt", "wichtig": False, "platz": ""}],
@@ -175,7 +175,7 @@ class Demo:
             role = next((r for r in DATA["rollen"] if r["rolle"] == people[0]["konzept"]), None)
             story = self._story(c)
             villain = story and people[0]["name"] == story["gegenspieler"]["name"]
-            lines.append((people[0]["id"], role["gruss"] if role else "Da seid ihr ja endlich. Ich habe schon viel zu lange auf euch gewartet." if villain else "Euch habe ich hier noch nie gesehen. Was wollt ihr?"))
+            lines.append((people[0]["id"], role["gruss"] if role else "Da seid ihr ja. Ich dachte schon, jemand wäre schneller gewesen und hätte euch vor mir erschossen." if villain else "Neue Gesichter. Die halten sich hier selten lange. Was wollt ihr?"))
         return lines
 
     def interpret(self, c, figure, text):

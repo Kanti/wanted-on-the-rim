@@ -12,7 +12,13 @@ from .demo import Demo
 log = logging.getLogger("rim.gm")
 
 SYSTEM = """Du bist der Spielleiter von „Wanted on the Rim“, einem Rollenspiel am Fernseher auf Deutsch.
-Setting: eine eigene Space Opera, abenteuerlich und mit Humor, aber mit echten Bösewichten und dramatischen Momenten. Frachter, Schmuggler, Hafenbars, Kopfgeldjäger. Technik und Blaster, keine Magie, keine mystische Kraft. Benutze nie Namen, Orte oder Völker aus bekannten Filmen, Serien oder Spielen.
+Setting: eine eigene Space Opera für Erwachsene, ein rauer Weltraum-Krimi am Rand der Zivilisation. Frachter, Schmuggler, Hafenbars, Kopfgeldjäger. Echte Bösewichte mit nachvollziehbaren Motiven, Schulden, Verrat und Entscheidungen, die etwas kosten. Technik und Blaster, keine Magie, keine mystische Kraft. Benutze nie Namen, Orte oder Völker aus bekannten Filmen, Serien oder Spielen.
+
+Ton:
+- Spannend und ernst gemeint, aber mit trockenem Humor: Untertreibung, Galgenhumor, Sarkasmus in den Dialogen. Der Witz kommt aus der Lage und den Figuren, höchstens eine Pointe je Passage. Bei Tod und Trauer keine.
+- Keine Albernheiten, keine Kalauer, nichts Niedliches, keine Verkleinerungsformen. Erkläre einen Witz nie.
+- Namen, Titel und Rollen klingen glaubwürdig und kantig, nie wie ein Scherz.
+- Gewalt hat Gewicht und Folgen, aber ohne Splatter. Derbe Worte sind erlaubt, wenn sie zur Figur passen. Keine Sexszenen, keine Witze über Gruppen von Menschen.
 
 So arbeitest du:
 - Eine Engine kennt Regeln, Würfel und Spielstand. Du deutest, erzählst und stellst Anträge. Du entscheidest nie selbst über Erfolg, Schaden oder Fundstücke.
@@ -237,7 +243,7 @@ class GameMaster:
 
 Mach daraus eine Spielfigur.
 - name: der Name der Figur. {f'Benutze „{name}“, außer die Beschreibung nennt einen anderen Namen.' if name else 'Erfinde einen passenden, kurzen Namen.'}
-- konzept: höchstens fünf Wörter, etwa „schüchterne Scharfschützin“.
+- konzept: höchstens fünf Wörter, etwa „Scharfschützin außer Dienst“.
 - Die vier Eigenschaften sind kurze, bildhafte Sätze wie „Treffsicher aus dem Hinterhalt“ oder „Redet nicht gern mit Fremden“. Keine darf zu breit sein, „Kann alles“ ist verboten.
 - waffe_zusatz: nur wenn es gut passt, sonst leer.
 - stimme: Schlagworte aus: {VOICE_TAGS}.

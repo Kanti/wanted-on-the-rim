@@ -97,19 +97,19 @@ def improve(traits, choice):
 
 # The awards at the end of a story: counter, title, text. The first awards are the most special.
 AWARDS = [
-    ("ausgeschaltet", "Schrecken des Rands", "Gegner ausgeschaltet: {n}"),
-    ("geheilt", "Rettender Engel", "Verletzte versorgt: {n}"),
-    ("gefunden", "Spürnase", "Fundstücke: {n}"),
-    ("geredet", "Silberzunge", "Gespräche geführt: {n}"),
-    ("am_boden", "Stehaufmännchen", "Zu Boden gegangen und wieder aufgestanden: {n}"),
-    ("quote", "Glückspilz", "Geschaffte Proben: {n} Prozent"),
-    ("vergeigt", "Pechvogel mit Stil", "Vergeigte Proben: {n}"),
-    ("proben", "Immer mittendrin", "Gewagte Proben: {n}"),
+    ("ausgeschaltet", "Letztes Argument", "Gegner ausgeschaltet: {n}"),
+    ("geheilt", "Ruhige Hand", "Verletzte versorgt: {n}"),
+    ("gefunden", "Klebrige Finger", "Fundstücke: {n}"),
+    ("geredet", "Gespaltene Zunge", "Gespräche geführt: {n}"),
+    ("am_boden", "Zu stur zum Sterben", "Wieder aufgestanden: {n}"),
+    ("quote", "Mehr Glück als Verstand", "Geschaffte Proben: {n} Prozent"),
+    ("vergeigt", "Würdevoll gescheitert", "Vergeigte Proben: {n}"),
+    ("proben", "Selbsterhaltung mangelhaft", "Gewagte Proben: {n}"),
 ]
 # Figures without a claim get one of these awards.
-OTHER_AWARDS = [("Unverzichtbar", "Ohne diese Figur? Niemals."), ("Ruhepol", "Blieb ruhig, als es knallte."), ("Herz der Crew", "Hielt alle zusammen."),
-                ("Stilles Wasser", "Sah mehr, als alle dachten."), ("Rückendeckung", "War da, als es zählte."), ("Unbekannte Größe", "Hat noch ein Geheimnis."),
-                ("Guter Geist", "Kannte immer den Fluchtweg."), ("Legende im Werden", "Der große Auftritt kommt noch.")]
+OTHER_AWARDS = [("Stille Teilhabe", "Wenig Worte, voller Anteil."), ("Kaltes Blut", "Blieb ruhig, als es knallte."), ("Kitt der Crew", "Verhinderte Mord an Bord."),
+                ("Stilles Wasser", "Sah alles. Sagte nichts."), ("Rückendeckung", "War da, als es zählte."), ("Leere Akte", "Kein Eintrag, kein Zeuge."),
+                ("Fluchthilfe", "Kannte den Hinterausgang."), ("Offene Rechnung", "Da kommt noch etwas nach.")]
 
 
 def awards(figures):

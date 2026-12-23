@@ -441,9 +441,9 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         if len(players) == 1:
             if not friend:
                 data = self.gm.fix_character({
-                    "name": self.unique_name("Knister"), "konzept": "sarkastische Bord-KI im Droidenkörper",
-                    "grosse_staerke": "Versteht jede Maschine besser als Menschen", "kleine_staerke_1": "Steckt Treffer weg wie Beulen",
-                    "kleine_staerke_2": "Vergisst niemals ein Gesicht", "schwaeche": "Kann keine Pointe für sich behalten",
+                    "name": self.unique_name("Restwert"), "konzept": "sarkastische Bord-KI im Droidenkörper",
+                    "grosse_staerke": "Versteht jede Maschine besser als Menschen", "kleine_staerke_1": "Steckt Treffer weg und führt Buch darüber",
+                    "kleine_staerke_2": "Vergisst kein Gesicht und keine Schulden", "schwaeche": "Sagt die Wahrheit immer im falschen Moment",
                     "waffe": "schockstab", "schutz": "panzerweste", "gadget_1": "hackermodul", "gadget_2": "werkzeugkasten",
                     "aussehen": {"art": "droide", "statur": "breit", "kleidung": "overall", "farbe": "senfgelb", "extra": "visier"},
                     "stimme": ["droide", "weiblich"]}, None, "eine sarkastische Bord-KI")
@@ -472,7 +472,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         self._companions()
         self.push()
         names = [f["name"] for f in present(c, "spieler", "begleiter")]
-        self.speak(f"Irgendwo am Rand der bekannten Welten zündet ein alter Frachter die Triebwerke. An Bord: {_list(names)}.")
+        self.speak(f"Am Rand der bekannten Welten zündet ein alter Frachter die Triebwerke. Eins davon springt sogar an. An Bord: {_list(names)}.")
         plan = await self.gm.campaign(c, LENGTH[c["laenge"]])
         c.update({k: plan[k] for k in ("titel", "thema", "gegenspieler", "fraktionen", "bedrohung")})
         c["name"] = plan["titel"]
@@ -1153,7 +1153,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         self.note("Das Gefecht ist vorbei.")
         self.stage.send_tv("ton", name="ruhe")
         self.push()
-        self.speak(self.rng.choice(["Dann ist es plötzlich still.", "Die Luft ist raus. Fürs Erste ist es vorbei.", "Stille. Nur das Neonlicht summt noch."]))
+        self.speak(self.rng.choice(["Dann ist es plötzlich still.", "Vorbei. Wer noch steht, darf sich beglückwünschen.", "Stille. Nur das Licht summt noch, als wäre nichts gewesen."]))
         await self.stage.silence()
         self._examine_story()
 
@@ -1306,7 +1306,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             c["szene_fertig"] = max(1, c["aktionen_in_szene"])
             self.push()
             await self.tell(self.gm.moment(c, "Hier ist alles Wichtige entschieden. Zeige in ein bis zwei kurzen Sätzen, was die Crew jetzt weiterzieht, "
-                                           "und lass offen, ob sie noch etwas erledigen will.", "Hier ist alles gesagt. Der Frachter wartet.", max_tokens=150))
+                                           "und lass offen, ob sie noch etwas erledigen will.", "Hier ist alles gesagt. Der Frachter wartet, und die Liegegebühr läuft.", max_tokens=150))
             await self.stage.silence()
         elif state == "weiter" and points and since >= length * 1.5 and not c.get("zuspitzung"):
             c["zuspitzung"] = since
@@ -1318,7 +1318,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
     async def _level_up(self, point):
         c = self.c
         self.stage.send_tv("ton", name="wendepunkt")
-        self.speak(f"Ein Wendepunkt: {point['titel']}. Ihr seid daran gewachsen.")
+        self.speak(f"Ein Wendepunkt: {point['titel']}. Ihr habt daraus gelernt, ob ihr wolltet oder nicht.")
         plan = asyncio.ensure_future(self.gm.scene(c, f"Die Crew hat gerade geschafft: {point['titel']}. Führe zum nächsten Wendepunkt.", self._budget()))
         try:
             c["aufstieg"] = await self.gm.upgrades(c)
@@ -1503,7 +1503,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                 await self._fight_on(True)
             else:
                 c["kampf"]["gemahnt"].append(figure["id"])
-                self.speak(self.rng.choice([f"{figure['name']}, du bist dran!", f"Was macht {figure['name']}?", f"{figure['name']}, jetzt oder nie!"]))
+                self.speak(self.rng.choice([f"{figure['name']}, du bist dran.", f"Was macht {figure['name']}?", f"{figure['name']}, jetzt wäre ein guter Moment."]))
                 await self.stage.silence()
             return
         if self.hostile():
@@ -1522,7 +1522,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         else:
             self.note("Niemand reagiert.")
             await self.tell(self.gm.moment(c, "Niemand aus der Crew reagiert. Das Schweigen zählt als Reaktion. Erzähle in zwei Sätzen, was die anderen Figuren "
-                                           "deshalb tun, ohne Schaden für die Crew.", "Euer Schweigen spricht Bände. Um euch herum geht das Leben weiter.", max_tokens=200))
+                                           "deshalb tun, ohne Schaden für die Crew.", "Ihr schweigt. Um euch herum geht das Leben weiter, vorerst auch eures.", max_tokens=200))
             await self.stage.silence()
 
     def go_on(self):

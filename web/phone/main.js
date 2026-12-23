@@ -110,15 +110,15 @@ function content(me, playing) {
   if (state.schritt === "frage") return [person(me), el("h2", {}, state.frage), el("p", { class: "soft" }, "Deine Antwort taucht später in der Geschichte auf."), el("button", { class: "button plain", onclick: () => act("ueberspringen") }, "Überspringen")];
   if (state.schritt === "anpassen") return [person(me), el("button", { class: "button", onclick: () => act("fertig") }, "Passt, ich bin bereit"), el("p", { class: "soft" }, "Tippe zum Ändern etwas an oder sag, was anders sein soll, etwa: „Ich hätte lieber etwas mit Nahkampf.“"), change(me), gear(me, true), el("h3", {}, "Eigenschaften"), traits(me)];
   if (state.phase === "lobby" || state.phase === "bau") return [person(me), el("p", { class: "lead" }, state.phase === "bau" ? "Schau auf den Fernseher, die Geschichte entsteht." : "Du bist bereit. Am Fernseher geht es los, sobald alle da sind."), help, change(me), gear(me), traits(me)];
-  if (state.phase === "ende") { const award = state.auszeichnungen[me?.id]; return [el("h1", {}, "Geschafft!"), award && el("div", { class: "award" }, el("small", {}, "Deine Auszeichnung"), el("b", {}, award.titel), award.text), el("p", { class: "lead" }, "Am Fernseher könnt ihr mit derselben Crew eine neue Geschichte beginnen."), person(me), traits(me)]; }
+  if (state.phase === "ende") { const award = state.auszeichnungen[me?.id]; return [el("h1", {}, "Überlebt."), award && el("div", { class: "award" }, el("small", {}, "Deine Auszeichnung"), el("b", {}, award.titel), award.text), el("p", { class: "lead" }, "Am Fernseher könnt ihr mit derselben Crew eine neue Geschichte beginnen."), person(me), traits(me)]; }
   if (!me) return [el("p", { class: "wait" }, "Gleich geht es weiter")];
   const choice = state.figuren.length > 1 && el("div", { class: "tabs", role: "tablist", "aria-label": "Wer handelt?" }, state.figuren.map((f) => el("button", { role: "tab", "aria-selected": String(f.id === speaker), onclick: () => { speaker = f.id; render(); } }, f.name)));
   const tabs = el("div", { class: "tabs", role: "tablist" }, [["sprechen", "Sprechen"], ["figur", "Figur"], ["crew", "Crew"]].map(([id, text]) => el("button", { role: "tab", "aria-selected": String(tab === id), onclick: () => go(id) }, text)));
   return [tabs, tab !== "crew" && choice, ...(tab === "figur" ? [person(me), traits(me), gear(me), hooks(me), change(me)] : tab === "crew" ? [...crew(me), help] : speaking(me))];
 }
 
-const EXAMPLES = ["Ich mag Fernkampf, ich bin schüchtern und trage einen viel zu großen Mantel.", "Eine alte Pilotin mit Augenklappe, die jeden Hafen kennt und bei jeder Wette schwach wird.", "Ein kleiner Droide, der gern kocht. Ich haue notfalls mit der Pfanne zu und lüge sehr schlecht.",
-  "Eine Echse mit Samtstimme. Ich verkaufe jedem alles, aber ich habe Höhenangst.", "Ich repariere alles mit Klebeband, bin schnell wütend und habe rote Locken."];
+const EXAMPLES = ["Eine Scharfschützin außer Dienst. Ich rede ungern mit Fremden, trage einen langen Mantel und schlafe schlecht.", "Eine alte Pilotin mit Augenklappe, die in jedem zweiten Hafen Hausverbot hat und keiner Wette widersteht.", "Ein ausgemusterter Kampfdroide, der jetzt kocht. Ich lüge miserabel und schlage notfalls mit der Bratpfanne zu.",
+  "Eine Echse mit Samtstimme. Ich verkaufe jedem alles, auch zweimal, aber ich habe Höhenangst.", "Ich repariere, was andere kaputt schießen, bin schnell wütend und habe rote Locken."];
 let example = Math.floor(Math.random() * EXAMPLES.length);
 function describe() {
   const text = el("p", { class: "soft" }, `Zum Beispiel: „${EXAMPLES[example]}“`);
