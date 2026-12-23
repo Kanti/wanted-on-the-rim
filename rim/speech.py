@@ -11,11 +11,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from . import config
+from . import config, library
 
 log = logging.getLogger("rim.speech")
 ASR_MODEL = "nemo-parakeet-tdt-0.6b-v3"
 RATE = 16000
+SPEED = 1.05
 
 
 def read_wav(data):
@@ -47,6 +48,48 @@ def write_wav(samples, rate):
 def speakable(text):
     text = re.sub(r"[„“”\"»«]", "", text).replace("–", ",").replace("—", ",").replace("…", ".")
     return re.sub(r"\s+", " ", text).strip()
+
+
+def change_pitch(samples, factor):
+    """Play the samples faster or slower. This changes the pitch and the length."""
+    count = int(len(samples) / factor)
+    return np.interp(np.linspace(0, len(samples) - 1, count), np.arange(len(samples)), samples).astype(np.float32)
+
+
+def same_volume(samples, target=0.075):
+    """Give all voices the same volume. Only the loud parts count, because each text has different pauses."""
+    blocks = samples[:len(samples) // 512 * 512].reshape(-1, 512)
+    if not len(blocks):
+        return samples
+    volume = np.sort(np.sqrt((blocks ** 2).mean(axis=1)))[len(blocks) // 2:].mean()
+    return samples * min(target / max(volume, 1e-4), 0.95 / max(float(np.abs(samples).max()), 1e-4))
+
+
+def _band(samples, rate, low, high):
+    """Keep only the frequencies between `low` and `high`. The edges are soft."""
+    spectrum = np.fft.rfft(samples)
+    f = np.fft.rfftfreq(len(samples), 1 / rate)
+    gain = 1 / (1 + (low / np.maximum(f, 1)) ** 4) / (1 + (f / high) ** 6)
+    return np.fft.irfft(spectrum * gain, len(samples))
+
+
+def add_effect(samples, rate, effect):
+    """Make a voice sound like a droid or like a radio."""
+    peak = float(np.abs(samples).max()) or 1.0
+    if effect == "droide":
+        # Two short echoes give the sound of a metal case. The modulation adds a buzz.
+        result = samples * (0.72 + 0.28 * np.sin(2 * np.pi * 62 * np.arange(len(samples)) / rate))
+        for delay, gain in ((0.0041, 0.45), (0.0097, 0.28)):
+            shift = int(delay * rate)
+            result[shift:] += gain * samples[:-shift]
+        result = _band(result, rate, 140, 7000)
+    elif effect == "funk":
+        result = np.tanh(_band(samples / peak, rate, 420, 3000) * 2.2)
+        level = np.sqrt(_band(result ** 2, rate, 0, 12).clip(0))
+        result = result + np.random.default_rng(1).normal(0, 0.012, len(samples)) + 0.02 * level * np.random.default_rng(2).normal(0, 1, len(samples))
+    else:
+        return samples
+    return (result * peak / (float(np.abs(result).max()) or 1.0)).astype(np.float32)
 
 
 class Speech:
@@ -100,11 +143,29 @@ class Speech:
                                         providers=["CPUExecutionProvider"])
         self._asr.recognize(np.zeros(RATE, dtype=np.float32), sample_rate=RATE)
 
+    def _style(self, voice):
+        """Return the style of a voice. A voice of the library can be a mix of the built-in voices."""
+        if voice["id"] not in self._styles:
+            parts = [(self._tts.get_voice_style(voice_name=name), share) for name, share in (voice.get("mix") or {voice["id"]: 1}).items()]
+            style = parts[0][0]
+            if len(parts) > 1:
+                total = sum(share for _, share in parts)
+                style = type(style)(*(sum(getattr(part, field) * (share / total) for part, share in parts).astype(np.float32) for field in ("ttl", "dp")))
+            self._styles[voice["id"]] = style
+        return self._styles[voice["id"]]
+
     def _synth(self, text, voice):
-        if voice not in self._styles:
-            self._styles[voice] = self._tts.get_voice_style(voice_name=voice)
-        audio, _ = self._tts.synthesize(speakable(text), voice_style=self._styles[voice], lang="de")
-        audio = np.asarray(audio).reshape(-1)
+        """Make the audio. The name of a voice can end with "@funk" for a voice on the radio."""
+        name, _, effect = voice.partition("@")
+        data = library.VOICE.get(name) or library.VOICE[library.NARRATOR]
+        pitch = data.get("hoehe", 1)
+        audio, _ = self._tts.synthesize(speakable(text), voice_style=self._style(data), lang="de", speed=SPEED * data.get("tempo", 1) / pitch)
+        audio = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if pitch != 1:
+            audio = change_pitch(audio, pitch)
+        for kind in (data.get("effekt"), effect):
+            audio = add_effect(audio, self._tts.sample_rate, kind) if kind and len(audio) > 1000 else audio
+        audio = same_volume(audio)
         return write_wav(audio, self._tts.sample_rate), len(audio) / self._tts.sample_rate
 
     async def synth(self, text, voice):

@@ -2,6 +2,7 @@
 
 import json
 import random
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,6 +17,8 @@ BLOCKS = _load("blocks")
 PLACES = _load("places")
 LOOKS = _load("looks")
 VOICES = _load("voices")
+DEMO = _load("demo")
+VOICE = {voice["id"]: voice for voice in VOICES}
 NARRATOR = next(v["id"] for v in VOICES if v.get("erzaehler"))
 
 SLOTS = ("waffe", "schutz", "gadget")
@@ -29,12 +32,18 @@ def weapon(item_id):
     return item if item and item["slot"] == "waffe" else None
 
 
+def attack(item):
+    """Return the kind of the attack: a shot, a throw or a strike. The TV shows each kind in a different way."""
+    tags = (item or {}).get("tags") or []
+    return "schuss" if "schuss" in tags else "wurf" if "wurf" in tags else "schlag"
+
+
 def make_item(item_id, addon_id=None):
     """Make an item instance. An item and an addon together are a variant."""
     base = BY_ID.get(item_id)
     if not base:
         return None
-    item = {k: base[k] for k in ("id", "name", "slot", "wirkung")}
+    item = {k: base[k] for k in ("id", "name", "slot", "bild", "wirkung")}
     item["tags"] = list(base["tags"])
     item["schaden"] = base.get("schaden", 0)
     addon = ADDONS.get(addon_id)
@@ -52,11 +61,17 @@ def fits(addon, base):
     return any(f in base["tags"] or f == base["slot"] for f in addon["fuer"])
 
 
-def find_item(text):
-    """Find the item that a free text means. Return None if nothing fits."""
-    words = text.lower()
-    hits = [i for i in BY_ID if BY_ID[i]["name"].lower() in words or words in BY_ID[i]["name"].lower()]
-    return max(hits, key=lambda i: len(BY_ID[i]["name"])) if hits and len(words) > 3 else None
+def find_item(text, exact=False):
+    """Find the item that a free text means. Return None if nothing fits. `exact` needs the full name of the item."""
+    words = " ".join(text.lower().split())
+    if len(words) <= 3:
+        return None
+    names = {i: item["name"].lower() for i, item in BY_ID.items()}
+    full = [i for i, name in names.items() if re.search(rf"\b{re.escape(name)}\b", words)]
+    if full:
+        return max(full, key=lambda i: len(names[i]))
+    part = [] if exact else [i for i, name in names.items() if re.search(rf"\b{re.escape(words)}\b", name)]
+    return min(part, key=lambda i: len(names[i])) if part else None
 
 
 def random_find(rng=random):
@@ -81,7 +96,7 @@ def normalize_look(look, rng=random):
 def pick_voice(tags, taken=(), rng=random):
     """Select the voice with the most common tags. Prefer voices that no important figure uses."""
     tags = {str(t).lower().replace("ä", "ae").replace("ü", "ue").replace("ö", "oe") for t in tags or []}
-    voices = [v for v in VOICES if not v.get("erzaehler")]
+    voices = [v for v in VOICES if not v.get("erzaehler") and ("droide" in v["tags"]) == ("droide" in tags)]
     gender = tags & {"maennlich", "weiblich"}
     if gender:
         voices = [v for v in voices if gender & set(v["tags"])]

@@ -47,7 +47,7 @@ def enum(*values):
 LOOK = obj(**{part: enum(*options) for part, options in library.LOOKS.items()}, farbe2=enum(*library.LOOKS["farbe"]))
 ITEM_IDS = {slot: enum(*[i["id"] for i in library.ITEMS[slot]]) for slot in library.SLOTS}
 ADDON = enum("", *library.ADDONS)
-VOICE_TAGS = "maennlich, weiblich, jung, alt, tief, sanft, frech, kalt, bedrohlich, befehlend, freundlich, lebhaft, droide"
+VOICE_TAGS = ", ".join(sorted({tag for v in library.VOICES if not v.get("erzaehler") for tag in v["tags"]}))
 EFFECTS = ("schaden", "heilung", "position", "information", "stimmung", "gegenstand_bekommen", "gegenstand_verlieren",
            "gegenstand_beschaedigen", "alarm", "nichts")
 EFFECT = obj(typ=enum(*EFFECTS), ziel=STR, wert=STR)
@@ -290,8 +290,8 @@ Jeder Text hat höchstens zwei Sätze."""
         schema = obj(titel=STR, thema=STR, gegenspieler=obj(name=STR, beschreibung=STR, ziel=STR, stimme=arr(STR, 3)),
                      fraktionen=arr(obj(name=STR, beschreibung=STR), 2), wendepunkte=arr(obj(titel=STR, text=STR), points),
                      bedrohung=obj(name=STR, beschreibung=STR))
-        data = await self._try(self._json(prompt, schema, max_tokens=1600, think=True), lambda: self.demo.campaign(c, points))
         demo = self.demo.campaign(c, points)
+        data = await self._try(self._json(prompt, schema, max_tokens=1600, think=True), lambda: demo)
         villain = {**demo["gegenspieler"], **{k: v for k, v in (data.get("gegenspieler") or {}).items() if v}}
         plot = [p for p in data.get("wendepunkte") or [] if p.get("titel")][:points]
         plot += demo["wendepunkte"][len(plot):points]

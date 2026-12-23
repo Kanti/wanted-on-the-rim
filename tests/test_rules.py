@@ -45,5 +45,5 @@ def test_item_variants_and_voices():
     item = library.make_item("blaster", "schalldaempfer")
     assert item["name"] == "Blaster mit Schalldämpfer" and "leise" in item["tags"]
     assert "zusatz" not in library.make_item("scanner", "zielfernrohr")
-    assert library.pick_voice(["männlich", "bedrohlich"]) == "M2"
+    assert {"maennlich", "bedrohlich"} <= set(library.VOICE[library.pick_voice(["männlich", "bedrohlich"])]["tags"])
     assert library.normalize_look({"frisur": "unbekannt"})["frisur"] in library.LOOKS["frisur"]

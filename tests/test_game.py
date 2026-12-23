@@ -65,7 +65,8 @@ def check(game):
     view = json.dumps(game.tv_view())
     assert "inhalt" not in view and "geheimnis" not in view and "gefahr" not in view
     for token in c["spieler"]:
-        assert "geheimnis" not in json.dumps(game.phone_view(token))
+        # Look for the key. The name of an item can contain the word.
+        assert '"geheimnis"' not in json.dumps(game.phone_view(token))
 
 
 async def play(tmp_path, brain, players, seed, steps=150):

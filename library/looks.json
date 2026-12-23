@@ -1,10 +1,12 @@
 {
-  "art": ["mensch", "droide", "echse", "blauhaut"],
-  "statur": ["schmal", "normal", "breit"],
-  "frisur": ["kurz", "lang", "zopf", "irokese", "locken", "glatze", "kapuze", "hut"],
-  "haarfarbe": ["schwarz", "braun", "blond", "rot", "grau", "tuerkis"],
-  "haut": ["hell", "mittel", "dunkel"],
-  "kleidung": ["jacke", "mantel", "overall", "panzer", "robe", "weste", "uniform"],
-  "farbe": ["rostrot", "petrol", "sand", "violett", "oliv", "schwarz", "creme", "senfgelb"],
-  "extra": ["nichts", "brille", "narbe", "bart", "visier", "augenklappe", "kopfhoerer"]
+  "art": ["mensch", "droide", "echse", "blauhaut", "katze", "vogel", "kaefer", "tentakel", "einauge", "fels"],
+  "statur": ["klein", "schmal", "normal", "breit", "gross"],
+  "frisur": ["kurz", "lang", "zopf", "zoepfe", "irokese", "stacheln", "locken", "dreads", "undercut", "seitenscheitel", "pony", "vokuhila", "dutt", "glatze",
+             "kapuze", "hut", "kappe", "muetze", "turban", "helm", "kopftuch"],
+  "haarfarbe": ["schwarz", "braun", "kupfer", "blond", "rot", "grau", "weiss", "tuerkis", "blau", "lila", "pink", "gruen"],
+  "haut": ["blass", "hell", "mittel", "dunkel", "tiefdunkel"],
+  "kleidung": ["jacke", "mantel", "overall", "panzer", "robe", "weste", "uniform", "poncho", "pelz", "fliegerjacke", "raumanzug", "lumpen", "anzug", "tunika", "kittel", "lederkluft"],
+  "farbe": ["rostrot", "petrol", "sand", "violett", "oliv", "schwarz", "creme", "senfgelb", "himmelblau", "moosgruen", "weinrot", "orange", "rosa", "grau"],
+  "extra": ["nichts", "brille", "monokel", "narbe", "bart", "schnurrbart", "visier", "augenklappe", "cyberauge", "kopfhoerer", "schutzbrille", "atemmaske", "halstuch", "kriegsbemalung",
+            "tattoo", "ohrring", "sommersprossen", "pflaster", "blume"]
 }

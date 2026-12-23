@@ -231,7 +231,7 @@ class Game:
     def say(self, speaker, text, kind="erzaehlung"):
         figure = self.figure(speaker) if speaker else None
         name = figure["name"] if figure else speaker[1:] if speaker and speaker.startswith("@") else None
-        voice = figure["stimme"] if figure else self.far_voice(name) if name else library.NARRATOR
+        voice = figure["stimme"] if figure else self.far_voice(name) + "@funk" if name else library.NARRATOR
         line = Line(speaker, name, text, voice, kind)
         if self.c["pause"] and kind != "pause":
             line.done.set()
@@ -281,11 +281,14 @@ class Game:
     def new_figure(self, kind, data, **extra):
         taken = [f["stimme"] for f in self.c["figuren"].values() if f["art"] != "npc" or f.get("wichtig")]
         number = self.c["nummer"] = self.c.get("nummer", 0) + 1
+        look = data["aussehen"]
+        body = {"droide": "droide", "fels": "tief"}.get(look["art"]), {"klein": "klein", "gross": "riese"}.get(look["statur"])
+        tags = [t for t in [*(data.get("stimme") or []), *body] if t and (t != "droide" or look["art"] == "droide")]
         figure = {
             "id": f"{kind[0]}{number}", "nr": number, "art": kind, "name": data["name"], "konzept": data["konzept"],
             "eigenschaften": data.get("eigenschaften", []), "ausruestung": data.get("ausruestung", {}),
-            "aussehen": data["aussehen"],
-            "stimme": self.c.get("funkstimmen", {}).get(data["name"].lower()) or library.pick_voice(data.get("stimme"), taken, self.rng),
+            "aussehen": look,
+            "stimme": self.c.get("funkstimmen", {}).get(data["name"].lower()) or library.pick_voice(tags, taken, self.rng),
             "beschreibung": data.get("beschreibung", ""), "aufhaenger": [], "erinnerungen": [], "wunden": 0, "tot": False,
             "anwesend": True, "zone": None, "platz": None, **extra,
         }
@@ -478,6 +481,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             hint += " Der nächste Wendepunkt passiert in dieser Szene. Baue sie genau dafür."
         budget = self._budget()
         spec = await (plan or self.gm.scene(c, hint, budget))
+        c["besiegt"] = False
         c["szene"] += 1
         c["aktionen_in_szene"] = c["alarm_seit"] = 0
         if spec.get("reise") and c["szene"] > 1 and c["vorraete"]["treibstoff"] > 0:
@@ -528,7 +532,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                 level = min(level, max(1, budget - spent))
                 spent += level
             if known:
-                known.update(anwesend=True, haltung=attitude, ziel=short(entry.get("ziel"), 150) or known["ziel"], wichtig=True, wunden=0)
+                known.update(anwesend=True, haltung=attitude, ziel=short(entry.get("ziel"), 150) or known["ziel"], wichtig=True, wunden=max(0, known["wunden"] - 1))
                 figure = known
             else:
                 figure = self.new_figure("npc", {
@@ -788,7 +792,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             if visible:
                 await self._show_dice(figure, action, roll)
                 if action["angriff"]:
-                    animation = {"art": "schuss" if item and "schuss" in item["tags"] else "schlag", "von": figure["id"],
+                    animation = {"art": library.attack(item), "waffe": item["id"] if item else None, "von": figure["id"],
                                  "nach": action["ziel"], "treffer": roll["erfolg"]}
             effects = list(action["folgen"][hits]) + (list(action["folgen"][side]) if side else [])
             if action["art"] == "suche":
@@ -1057,12 +1061,13 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             await self.stage.wait(DICE_TIME)
             who = leader["name"] if len(group) == 1 else _list([e["name"] for e in group])
             weapon = library.weapon(leader.get("waffe"))
-            shot = bool(weapon and "schuss" in weapon["tags"])
-            if not shot and leader["zone"] != target["zone"]:
+            kind = library.attack(weapon)
+            if kind == "schlag" and leader["zone"] != target["zone"]:
                 self._place(leader, target["zone"])
                 self.push()
             report = [f"{who} {'greift' if len(group) == 1 else 'greifen'} {target['name']} an, "
-                      + (f"ein Schuss ({weapon['name']})." if shot else f"im Nahkampf ({weapon['name'] if weapon else 'mit den Fäusten'}).")]
+                      + (f"im Nahkampf ({weapon['name'] if weapon else 'mit den Fäusten'})." if kind == "schlag" else
+                         f"ein {'Schuss' if kind == 'schuss' else 'Wurf'} ({weapon['name']}).")]
             if roll["erfolg"]:
                 report += self._hurt(target, 2 if leader.get("gefahr", 1) >= 3 or (leader.get("gefahr") == 2 and roll["neben"] == "vorteil") else 1)
             else:
@@ -1074,7 +1079,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                     report.append(f"{leader['name']} geht in Deckung und ist jetzt {zones[cover[0]]['name']}.")
             elif roll["neben"] == "bedrohung":
                 report.append(f"{leader['name']} gerät dabei kurz aus dem Tritt.")
-            self.stage.send_tv("aktion", art="schuss" if shot else "schlag", von=leader["id"], nach=target["id"], treffer=roll["erfolg"])
+            self.stage.send_tv("aktion", art=kind, waffe=(weapon or {}).get("id"), von=leader["id"], nach=target["id"], treffer=roll["erfolg"])
             await self.stage.wait(0.35)
         self.push()
         self.note(" ".join(report))
@@ -1119,8 +1124,9 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             c["vorraete"]["treibstoff"] -= 1
             price.append("eine Treibstoffzelle")
         for figure in self.crew():
-            figure["wunden"] = rules.DOWN - 1
+            figure["wunden"] = rules.DOWN // 2
             figure.pop("sterbend", None)
+        c["besiegt"] = True
         lost = f" Verloren: {_list(price)}." if price else ""
         self.note(f"Die ganze Crew ist besiegt.{lost}")
         self.push()
@@ -1524,7 +1530,8 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             "stimmen": self.speech.voices, "ohren": self.speech.ears, "kopf": self.gm.brains.status(), "raum": None,
         }
         if room:
-            view["raum"] = {k: room[k] for k in ("id", "ort", "name", "breite", "tiefe", "stil", "aussen", "licht", "schild", "tueren", "alarm")}
+            view["raum"] = {k: room.get(k, "") for k in ("id", "ort", "name", "breite", "tiefe", "stil", "aussen", "kulisse", "wetter", "licht", "schild",
+                                                         "tueren", "alarm")}
             view["raum"]["bloecke"] = [{k: b[k] for k in ("id", "typ", "name", "x", "z", "b", "t", "h", "dreh", "durchsucht")} for b in room["bloecke"]]
             view["raum"]["zonen"] = [{k: z[k] for k in ("id", "name", "deckung", "x", "z", "zellen")} for z in room["zonen"]]
         self.notice = ""

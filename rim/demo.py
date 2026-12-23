@@ -4,15 +4,8 @@ import re
 
 from . import library, rules
 
-NAMES = ["Rika Voss", "Juno Talbek", "Dax Orlan", "Mirek Sand", "Tessa Quill", "Bo Karras", "Nila Fenn", "Orso Vane", "Pim Hadder", "Zora Lint"]
-ROLES = [
-    ("Barkeeperin", "neutral", 1, ["weiblich", "alt"], "ihre Ruhe und bezahlte Rechnungen", "Sie hat den Boten des Gegenspielers gestern bedient."),
-    ("Hehler", "misstrauisch", 1, ["maennlich", "sanft"], "einen Käufer für heiße Ware", "Er wird erpresst."),
-    ("Mechanikerin", "freundlich", 1, ["weiblich", "frech"], "endlich wieder ein ehrliches Schiff reparieren", "Sie kennt einen Geheimgang."),
-    ("Zollbeamter", "misstrauisch", 2, ["maennlich", "befehlend"], "eine Beförderung", "Er ist bestechlich."),
-    ("Protokolldroide", "neutral", 1, ["droide", "weiblich"], "fehlerfreie Formulare", "Sein Speicher enthält ein gestohlenes Gespräch."),
-]
-THUGS = [("Kopfgeldjäger", ["maennlich", "bedrohlich"]), ("Wache", ["maennlich", "befehlend"]), ("Schlägerin", ["weiblich", "bedrohlich"]), ("Kampfdroide", ["droide"])]
+DATA = library.DEMO
+VILLAIN_LEVEL = 3
 
 VERBS = {
     "angriff": r"\b(schie(ß|ss)|feuer|ball(er|ere)|angreif|greife .* an|schlag|hau|stech|trete|box|werfe? .*(messer|granate|flasche))",
@@ -26,92 +19,160 @@ VERBS = {
 }
 
 
-TRICKS = ["Findet immer einen Fluchtweg", "Erkennt Lügen am Augenzucken", "Kennt die Schleichwege des Rands", "Hört, wenn jemand eine Waffe zieht",
-          "Kann mit jedem Tier umgehen", "Merkt sich jedes Gesicht", "Repariert mit Klebeband fast alles", "Bringt müde Leute zum Lachen"]
+# Words in the description of a player that tell something about the look.
+LOOK_WORDS = {
+    "art": {"droide": "droid|robot|android|maschinenwesen", "echse": "echse|reptil|schuppen", "blauhaut": "blauhaut|blaue haut", "katze": "katze|kater|fell", "vogel": "vogel|schnabel|federn",
+            "kaefer": "käfer|insekt|fühler", "tentakel": "tentakel|krake|oktopus", "einauge": "zyklop|ein auge|einauge", "fels": "fels|steinwesen|aus stein"},
+    "statur": {"klein": "klein|winzig|zwerg", "gross": "groß|riese|riesig|hüne", "breit": "breit|kräftig|dick|bullig", "schmal": "dünn|schmal|schlank|hager"},
+    "frisur": {"glatze": "glatze|kahl", "irokese": "irokese", "locken": "locken|lockig", "dreads": "dreads", "zoepfe": "zöpfe", "zopf": "zopf", "dutt": "dutt", "lang": "lange haare|langes haar",
+               "kurz": "kurze haare|kurzes haar", "kapuze": "kapuze", "hut": "hut", "kappe": "kappe|cap", "muetze": "mütze", "turban": "turban", "helm": "helm", "kopftuch": "kopftuch|bandana"},
+    "haarfarbe": {"schwarz": "schwarze haare", "blond": "blond", "rot": "rothaarig|rote haare|rotes haar", "grau": "graue haare", "weiss": "weiße haare", "blau": "blaue haare", "gruen": "grüne haare", "pink": "pinke haare|rosa haare", "lila": "lila haare"},
+    "kleidung": {"mantel": "mantel", "poncho": "poncho", "robe": "robe|kutte", "weste": "weste", "uniform": "uniform", "raumanzug": "raumanzug", "anzug": "anzug", "pelz": "pelz", "panzer": "panzer|rüstung", "kittel": "kittel",
+                 "overall": "overall|blaumann", "fliegerjacke": "fliegerjacke", "lederkluft": "leder", "lumpen": "lumpen|zerrissen", "tunika": "tunika"},
+    "extra": {"augenklappe": "augenklappe", "narbe": "narbe", "schnurrbart": "schnurrbart|schnauzer", "bart": "bart", "monokel": "monokel", "schutzbrille": "schutzbrille", "brille": "brille", "cyberauge": "cyberauge|künstliches auge",
+              "kopfhoerer": "kopfhörer", "atemmaske": "maske", "halstuch": "halstuch", "tattoo": "tattoo|tätowier", "ohrring": "ohrring", "sommersprossen": "sommersprossen", "pflaster": "pflaster", "blume": "blume", "visier": "visier"},
+}
+
+
+def look_from(text):
+    """Find the parts of the look that a description names."""
+    words = text.lower()
+    found = {}
+    for part, options in LOOK_WORDS.items():
+        for value, pattern in options.items():
+            if re.search(rf"\b({pattern})", words):
+                found.setdefault(part, value)
+    return found
+
+
+def voice_from(text):
+    """Find the voice tags that a description names."""
+    words = text.lower()
+    tags = {"weiblich": r"\b(frau|mädchen|weiblich|schwester|tante|oma|pilotin|\w{4,}erin\b|\w{4,}ärin\b)", "maennlich": r"\b(mann|junge|männlich|bruder|onkel|opa)\b", "alt": r"\b(alte?r?|opa|oma)\b",
+            "jung": r"\bjung", "schuechtern": r"\bschüchtern", "frech": r"\bfrech"}
+    return [tag for tag, pattern in tags.items() if re.search(pattern, words)]
+
+
+def weapon_from(text):
+    """Find the weapon that a description names. The last word of the name is enough, for example "Bratpfanne"."""
+    words = text.lower()
+    names = {re.split(r"[ -]", w["name"].lower())[-1]: w["id"] for w in reversed(library.ITEMS["waffe"])}
+    found = [name for name in names if re.search(rf"\b{re.escape(name)}\b", words)]
+    return names[max(found, key=len)] if found else None
 
 
 class Demo:
     def __init__(self, rng):
         self.rng = rng
 
-    def name(self):
-        return self.rng.choice(NAMES)
+    def name(self, tags=(), taken=""):
+        """Make a name that fits the voice and that nobody in the campaign has."""
+        if "droide" in tags:
+            names = DATA["droiden"]
+        else:
+            kinds = [kind for kind in ("weiblich", "maennlich") if kind in tags] or ["weiblich", "maennlich"]
+            names = [n for kind in kinds for n in DATA["vornamen"][kind]]
+        first = self.rng.choice([n for n in names if n.lower() not in taken.lower()] or names)
+        return first if "droide" in tags else f"{first} {self.rng.choice(DATA['nachnamen'])}"
 
     def character(self, name, text):
         words = (text or "").lower()
 
-        def has(*keys):
-            return any(k in words for k in keys)
+        def fits(entry):
+            return sum(bool(re.search(rf"\b{re.escape(w)}" if len(w) < 5 else re.escape(w), words)) for w in entry["worte"])
 
-        strength, weapon, concept = "Kommt aus jeder Klemme wieder heraus", "blaster", "abgebrühter Glücksritter"
-        if has("fern", "scharf", "schieß", "schütz", "gewehr"):
-            strength, weapon, concept = "Treffsicher aus dem Hinterhalt", "praezisionsgewehr", "Schütze mit ruhiger Hand"
-        elif has("nah", "stark", "kämpf", "schläg", "prügel"):
-            strength, weapon, concept = "Räumt jede Kneipe allein auf", "schockstab", "Haudrauf mit Herz"
-        elif has("technik", "bastel", "hack", "mechan", "repar"):
-            strength, weapon, concept = "Bringt jede Maschine zum Laufen", "schraubenschluessel", "Bastler mit Ölfingern"
-        elif has("red", "charm", "händler", "schmugg", "lüg"):
-            strength, weapon, concept = "Verkauft Sand in der Wüste", "blaster", "redseliger Schmuggler"
-        elif has("schleich", "dieb", "heimlich"):
-            strength, weapon, concept = "Bewegt sich lautlos wie Staub", "energieklinge", "leiser Langfinger"
-        weakness = ("Redet nicht gern mit Fremden" if has("schüchtern", "still", "ruhig") else
-                    "Verliert schnell die Geduld" if has("wütend", "aufbrausend", "ungeduldig") else
-                    "Kann keiner Wette widerstehen")
+        kind = max(DATA["archetypen"][:-1], key=fits)
+        kind = kind if fits(kind) else DATA["archetypen"][-1]
+        weak = max(DATA["schwaechen"], key=fits)
+        look, voice = look_from(words), voice_from(words)
         gadgets = self.rng.sample([i["id"] for i in library.ITEMS["gadget"]], 2)
-        return {"name": name or self.name(), "konzept": concept, "grosse_staerke": strength,
-                "kleine_staerke_1": "Kennt in jedem Hafen jemanden", "kleine_staerke_2": "Behält unter Druck die Nerven",
-                "schwaeche": weakness, "waffe": weapon, "waffe_zusatz": "", "schutz": self.rng.choice(library.ITEMS["schutz"])["id"],
-                "gadget_1": gadgets[0], "gadget_2": gadgets[1], "aussehen": {}, "stimme": [],
-                "frage": "Wem schuldest du noch Geld, und warum?"}
+        small = self.rng.sample(DATA["kleine_staerken"], 2)
+        voice += [t for t in kind["stimme"] if not (t == "tief" and "jung" in voice)]
+        return {"name": name or self.name(["droide"] if look.get("art") == "droide" else voice), "konzept": kind["konzept"], "grosse_staerke": kind["staerke"],
+                "kleine_staerke_1": small[0], "kleine_staerke_2": small[1],
+                "schwaeche": weak["text"] if fits(weak) else self.rng.choice(DATA["schwaechen_zufall"]),
+                "waffe": weapon_from(words) or self.rng.choice(kind["waffen"]), "waffe_zusatz": "",
+                "schutz": self.rng.choice(library.ITEMS["schutz"])["id"], "gadget_1": gadgets[0], "gadget_2": gadgets[1],
+                "aussehen": look, "stimme": voice, "frage": self.rng.choice(DATA["fragen"])}
 
     def follow_up(self, figure, answer):
         return {"aufhaenger": f"{figure['name']} hat erzählt: {answer}",
-                "frage": "" if figure.get("aufhaenger") else "Und wen hast du zu Hause zurückgelassen?"}
+                "frage": "" if figure.get("aufhaenger") else self.rng.choice(DATA["nachfragen"])}
+
+    # Campaign and scenes
+
+    def _story(self, c):
+        """Return the prepared story of this campaign, or None if a language model made the campaign."""
+        return next((k for k in DATA["kampagnen"] if k["titel"] == c.get("titel")), None)
 
     def campaign(self, c, points):
-        plot = [("Ein lukrativer Auftrag", "Die Crew soll eine versiegelte Kiste abholen. Jemand anderes will sie auch."),
-                ("Die falsche Fracht", "In der Kiste liegt etwas, das es nicht geben dürfte."),
-                ("Ein alter Bekannter", "Jemand aus der Vergangenheit der Crew steht auf der falschen Seite."),
-                ("Der Verrat", "Ein Verbündeter verkauft die Crew an die Schwarze Reederei."),
-                ("Die Spur nach oben", "Die Crew findet heraus, wer wirklich hinter allem steckt."),
-                ("Der Überfall", "Die Reederei greift das Versteck der Crew an."),
-                ("Der letzte Verbündete", "Eine Fraktion ist bereit zu helfen, aber zu einem hohen Preis.")]
-        end = ("Showdown am Rand", "Die Crew stellt Varo Kesh in seiner Zentrale.")
-        return {"titel": "Heiße Fracht am Rand", "thema": "Eine harmlose Lieferung macht die Crew zum Ziel einer ganzen Reederei.",
-                "gegenspieler": {"name": "Varo Kesh", "beschreibung": "Chef der Schwarzen Reederei, höflich und gnadenlos.",
-                                 "ziel": "Er will den Handel am ganzen Rand kontrollieren."},
-                "fraktionen": [{"name": "Schwarze Reederei", "beschreibung": "Ein Kartell mit eigener Flotte."},
-                               {"name": "Freie Lotsen", "beschreibung": "Ein stures Bündnis kleiner Frachter."}],
-                "wendepunkte": [{"titel": t, "text": x} for t, x in [*plot[:points - 1], end]],
-                "bedrohung": {"name": "Die Reederei schließt die Häfen", "beschreibung": "Immer mehr Häfen fallen."}}
+        # A crew that plays again gets a different story.
+        story = self.rng.choice([k for k in DATA["kampagnen"] if k["titel"] != c.get("titel")])
+        plot = sorted(self.rng.sample(range(1, len(story["wendepunkte"])), max(0, min(points - 2, len(story["wendepunkte"]) - 1))))
+        chosen = [story["wendepunkte"][i] for i in [0, *plot][:points - 1]] + [story["ende"]]
+        return {"titel": story["titel"], "thema": story["thema"],
+                "gegenspieler": {k: story["gegenspieler"][k] for k in ("name", "beschreibung", "ziel", "stimme")},
+                "fraktionen": [{k: f[k] for k in ("name", "beschreibung")} for f in story["fraktionen"]],
+                "wendepunkte": [{"titel": title, "text": text} for title, text in chosen], "bedrohung": dict(story["bedrohung"])}
 
     def scene(self, c, budget):
         done = c.get("szene", 0)
-        place = ["hafenbar", "lagerhalle", "marktplatz", "landebucht", "kontrollraum", "gasse", "versteck"][done % 7]
-        role = self.rng.choice(ROLES)
+        story = self._story(c)
+        finale = [p["status"] for p in c.get("wendepunkte", [])].count("offen") == 1
+        used = [r["ort"] for r in c.get("raeume", {}).values()]
+        route = story["orte"] if story else list(library.PLACES)
+        if c.get("besiegt"):
+            return self._cell(c, story, budget)
+        place = story["finale"] if story and finale else next((p for p in route if p not in used), None) or self.rng.choice([p for p in library.PLACES if p != used[-1]])
+        faction = story["fraktionen"][0]["von"] if story else f"von {c['fraktionen'][0]['name']}" if c.get("fraktionen") else "des Gegenspielers"
         taken = " ".join(f["name"] for f in c["figuren"].values())
-        free = [n.split()[0] for n in NAMES if n.split()[0] not in taken] or ["Die Fremde"]
-        people = [{"name": self.rng.choice(free), "rolle": role[0], "haltung": role[1], "gefahr": role[2], "waffe": "blaster", "ziel": role[4],
-                   "geheimnis": role[5], "stimme": role[3], "aussehen": {"art": "droide"} if "droide" in role[3] else {}}]
-        if done % 2 == 1 or done == 0:
-            for i in range(min(3, budget)):
-                thug, voice = self.rng.choice(THUGS)
-                people.append({"name": f"{thug} {i + 1}", "rolle": f"{thug} der Schwarzen Reederei", "haltung": "misstrauisch",
-                               "gefahr": min(2, budget) if i == 0 else 1, "waffe": self.rng.choice(["blaster", "schockstab"]), "ziel": "die Crew im Auge behalten", "geheimnis": "", "stimme": voice,
-                               "aussehen": {"art": "droide", "kleidung": "panzer"} if "droide" in voice else {"kleidung": "uniform"}})
-        return {"ort": place, "name": library.PLACES[place]["name"], "groesse": "mittel", "gegenstaende": "viele",
-                "bestimmte_gegenstaende": [{"name": "Versiegelte Frachtpapiere", "sichtbarkeit": "versteckt", "wichtig": True, "platz": ""},
-                                           {"name": "Steckbrief der Crew", "sichtbarkeit": "offensichtlich", "wichtig": False, "platz": ""}],
-                "figuren": people, "ziel": "Die Crew sucht die Frachtpapiere, und sie ist nicht allein.", "reise": done % 2 == 0 and done > 0}
+        villain = story["gegenspieler"] if story else None
+        people = []
+        if finale and villain:
+            people.append({"name": villain["name"], "rolle": villain["beschreibung"], "haltung": "feindlich", "gefahr": VILLAIN_LEVEL, "waffe": villain["waffe"], "ziel": villain["ziel"],
+                           "geheimnis": "", "stimme": villain["stimme"], "aussehen": villain["aussehen"]})
+        else:
+            role = self.rng.choice([r for r in DATA["rollen"] if place in r["orte"]] or DATA["rollen"])
+            people.append({"name": self.name(role["stimme"], taken), "rolle": role["rolle"], "haltung": role["haltung"], "gefahr": role.get("gefahr", 1), "waffe": "blaster", "ziel": role["ziel"],
+                           "geheimnis": role["geheimnis"], "stimme": role["stimme"], "aussehen": role["aussehen"]})
+        if done % 2 == 1 or done == 0 or finale:
+            for i in range(min(4, budget)):
+                thug = self.rng.choice(DATA["schlaeger"])
+                people.append({"name": f"{thug['name']} {i + 1}", "rolle": f"{thug['name']} {faction}", "haltung": "feindlich" if finale else "misstrauisch",
+                               "gefahr": min(2, budget) if i == 0 or done > 2 and self.rng.random() < 0.4 else 1, "waffe": self.rng.choice(thug["waffen"]), "ziel": "die Crew im Auge behalten",
+                               "geheimnis": "", "stimme": thug["stimme"], "aussehen": thug["aussehen"]})
+        loot = story["beute"][done % len(story["beute"])] if story else "Verschlüsselte Nachricht"
+        goal = (f"Die Crew stellt {villain['name']}, und dieses Mal gibt es kein Zurück." if finale and villain else
+                f"Hier ist etwas versteckt, das die Crew braucht: {loot}. Und sie ist nicht allein.")
+        return {"ort": place, "name": library.PLACES[place]["name"], "groesse": self.rng.choice(["klein", "mittel", "mittel", "gross"]), "gegenstaende": self.rng.choice(["wenige", "viele", "viele"]),
+                "bestimmte_gegenstaende": [{"name": loot, "sichtbarkeit": "versteckt", "wichtig": True, "platz": ""},
+                                           *([{"name": "Medikit", "sichtbarkeit": "versteckt", "wichtig": False, "platz": ""}] if done % 2 else []),
+                                           *([{"name": "Steckbrief der Crew", "sichtbarkeit": "offensichtlich", "wichtig": False, "platz": ""}] if done % 3 == 0 else [])],
+                "figuren": people, "ziel": goal, "reise": done % 2 == 0 and done > 0}
+
+    def _cell(self, c, story, budget):
+        """After a defeat, the crew wakes up in a cell and must find a way out."""
+        people = [r for r in DATA["rollen"] if "gefaengnis" in r["orte"]] + [{**DATA["schlaeger"][1], "rolle": "Wache", "haltung": "misstrauisch", "ziel": "keinen Ärger bekommen", "geheimnis": "Die Wache hasst diese Arbeit."}]
+        taken = " ".join(f["name"] for f in c["figuren"].values())
+        return {"ort": "gefaengnis", "name": f"Zellentrakt {c.get('szene', 0) + 1}", "groesse": "klein", "gegenstaende": "wenige",
+                "bestimmte_gegenstaende": [{"name": "Schlüsselkarte der Wache", "sichtbarkeit": "versteckt", "wichtig": True, "platz": ""}, {"name": "Medikit", "sichtbarkeit": "versteckt", "wichtig": False, "platz": ""}],
+                "figuren": [{"name": self.name(r["stimme"], taken), "gefahr": 1, "waffe": "schockstab", **{k: r[k] for k in ("rolle", "haltung", "ziel", "geheimnis", "stimme", "aussehen")}} for r in people],
+                "ziel": "Die Crew ist gefangen und braucht einen Weg nach draußen.", "reise": False}
 
     def opening(self, c):
         room = c["raeume"][c["raum"]]
         people = [f for f in c["figuren"].values() if f["art"] == "npc" and f.get("anwesend") and not f.get("tot")]
-        lines = [(None, f"Ihr betretet {room['name']}."), (None, "Neonlicht flackert über zerkratztes Metall, und die Luft schmeckt nach Maschinenöl.")]
+        lines = [(None, f"{room['name']}."), (None, DATA["stimmung"].get(room["ort"], "Es ist still. Zu still."))]
+        point = next((p for p in c["wendepunkte"] if p["status"] == "offen"), None)
+        if point:
+            lines.append((None, point["text"]))
         if room["sichtbar"]:
             lines.append((None, f"Euch fällt sofort etwas auf: {room['sichtbar'][0]['name']}."))
         if people:
-            lines.append((people[0]["id"], "Euch habe ich hier noch nie gesehen. Was wollt ihr?"))
+            role = next((r for r in DATA["rollen"] if r["rolle"] == people[0]["konzept"]), None)
+            story = self._story(c)
+            villain = story and people[0]["name"] == story["gegenspieler"]["name"]
+            lines.append((people[0]["id"], role["gruss"] if role else "Da seid ihr ja endlich. Ich habe schon viel zu lange auf euch gewartet." if villain else "Euch habe ich hier noch nie gesehen. Was wollt ihr?"))
         return lines
 
     def interpret(self, c, figure, text):
@@ -168,15 +229,20 @@ class Demo:
         return answer
 
     def result(self, c, figure, action, report):
-        return [(None, line) for line in re.split(r"\n+", report) if line and not line.startswith("Wurf")][:4]
+        lines = [line for line in re.split(r"\n+", report) if line]
+        intro = [self.rng.choice(DATA["treffer" if lines[0].startswith("Erfolg") else "daneben"])] if lines and re.match("Erfolg|Fehlschlag", lines[0]) else []
+        rest = [line for line in lines if not re.match("Erfolg|Fehlschlag", line)]
+        return [(None, line) for line in [*intro, *rest]][:4]
 
     def talk(self, c, figure, action):
         people = {f["id"]: f for f in c["figuren"].values()}
-        if action["art"] == "gespraech" and people.get(action["ziel"], {}).get("art") == "npc":
-            other = people[action["ziel"]]
-            line = {"feindlich": "Kein Wort mehr, sonst knallt es.", "misstrauisch": "Wer fragt das? Und was springt für mich dabei heraus?",
-                    "neutral": "Kommt darauf an, was ihr zahlt.", "freundlich": "Für euch immer. Haltet die Augen offen, hier sind Leute von der Reederei."}
-            return [(other["id"], line[other["haltung"]])]
+        other = people.get(action["ziel"], {})
+        if action["art"] == "gespraech" and other.get("art") == "npc":
+            role = next((r for r in DATA["rollen"] if r["rolle"] == other["konzept"]), None)
+            if role and other["haltung"] == "freundlich" and self.rng.random() < 0.5:
+                return [(other["id"], role["verrat"])]
+            line = self.rng.choice(DATA["antworten"][other["haltung"]])
+            return [(other["id"], line.format(fraktion=(c.get("fraktionen") or [{"name": "der Konkurrenz"}])[0]["name"]))]
         return [(None, action["grund"] or "Das ist von hier aus schwer zu sagen. Seht euch um oder fragt jemanden.")]
 
     def enemies(self, report):
@@ -184,26 +250,35 @@ class Demo:
 
     def aftermath(self, c):
         open_points = [p for p in c["wendepunkte"] if p["status"] == "offen"]
-        done = c.get("aktionen_in_szene", 0) >= 8
-        return {"wendepunkt": "erreicht" if done and open_points else "offen", "neuer_plan": "", "erinnerungen": [], "ruf": [], "szene": "fertig" if done else "weiter"}
+        actions = c.get("aktionen_in_szene", 0)
+        done = actions >= 8
+        reached = done and open_points
+        story = self._story(c)
+        if story and len(open_points) == 1:
+            # The story ends when the villain is out of the fight. If nobody wants to fight, it ends after some time.
+            villain = next((f for f in c["figuren"].values() if f["name"] == story["gegenspieler"]["name"]), None)
+            here = villain and villain.get("anwesend") and not villain.get("tot")
+            reached = bool(villain) and (villain.get("tot") or here and done and villain["haltung"] in ("neutral", "freundlich") or here and actions >= 30)
+            done = done and not here
+        return {"wendepunkt": "erreicht" if reached else "offen", "neuer_plan": "", "erinnerungen": [], "ruf": [], "szene": "fertig" if done else "weiter"}
 
     def upgrades(self, crew):
         result = []
         for f in crew:
             strong = [t for t in f["eigenschaften"] if t["typ"] != "schwaeche"]
+            strong = [strong[0], self.rng.choice(strong[1:])]
             known = {t["text"] for t in f["eigenschaften"]}
-            new = [t for t in TRICKS if t not in known] or TRICKS
+            new = [t for t in DATA["tricks"] if t not in known] or DATA["tricks"]
             result.append({"figur": f["id"], "vorschlaege": [
-                {"typ": "staerken", "eigenschaft": strong[0]["id"], "text": f"Noch besser: {strong[0]['text']}"},
+                {"typ": "staerken", "eigenschaft": strong[0]["id"], "text": strong[0]["text"]},
                 {"typ": "neu", "eigenschaft": "", "text": self.rng.choice(new)},
-                {"typ": "staerken", "eigenschaft": strong[1]["id"], "text": f"Noch besser: {strong[1]['text']}"}]})
+                {"typ": "staerken", "eigenschaft": strong[1]["id"], "text": strong[1]["text"]}]})
         return {"figuren": result}
 
     def successor(self, dead):
         data = self.character(None, dead.get("beschreibung", ""))
         while data["name"] == dead["name"]:
             data["name"] = self.name()
-        data["kleine_staerke_1"], data["kleine_staerke_2"] = "Merkt sich jedes Gesicht", "Improvisiert mit Schrott"
-        data["twist"] = f"{data['name']} ist mit {dead['name']} aufgewachsen und hat jahrelang nichts von sich hören lassen."
-        data["last"] = "Ein Kopfgeld aus einem anderen System."
+        data["twist"] = self.rng.choice(DATA["twists"]).format(neu=data["name"], alt=dead["name"])
+        data["last"] = self.rng.choice(DATA["lasten"])
         return data

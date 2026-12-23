@@ -9,6 +9,7 @@ from . import library
 SIZES = {"klein": (9, 7, 3), "mittel": (12, 8, 4), "gross": (15, 9, 5)}
 AMOUNT = {"wenige": 2, "mittel": 4, "viele": 7}
 MAX_FINDS = {"klein": 2, "mittel": 3, "gross": 4}
+WILD = ("wueste", "eis", "wald")
 STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
@@ -67,8 +68,9 @@ def _candidates(grid, block, rng):
     return spots
 
 
-def _doors(grid, outside, rng):
-    doors = [{"seite": "hinten", "x": rng.randrange(1, grid.width - 1), "z": 0, "name": "die Tür hinten"}]
+def _doors(grid, place, rng):
+    outside, wild = place["aussen"], place.get("kulisse") in WILD
+    doors = [{"seite": "hinten", "x": rng.randrange(1, grid.width - 1), "z": 0, "name": "der Pfad hinten" if wild else "die Tür hinten"}]
     side = rng.choice(["links", "rechts"])
     z = rng.randrange(grid.depth // 2, grid.depth - 1)
     doors.append({"seite": side, "x": 0 if side == "links" else grid.width - 1, "z": z,
@@ -81,7 +83,8 @@ def _doors(grid, outside, rng):
 
 
 def _item_from_spec(spec, number):
-    item_id = spec.get("id") or library.find_item(spec.get("name", ""))
+    # An important item belongs to the story. It is equipment only if the name is exactly the same.
+    item_id = spec.get("id") or library.find_item(str(spec.get("name") or ""), exact=bool(spec.get("wichtig")))
     base = library.make_item(item_id) if item_id else None
     name = str(spec.get("name") or (base or {}).get("name") or "Unbekannter Gegenstand")[:60]
     kind = "medikit" if "medikit" in name.lower() else "treibstoff" if "treibstoff" in name.lower() else None
@@ -106,10 +109,11 @@ def generate(spec, rng=random):
     size = spec.get("groesse") if spec.get("groesse") in SIZES else "mittel"
     width, depth, zone_count = SIZES[size]
     grid = _Grid(width, depth)
-    doors = _doors(grid, place["aussen"], rng)
+    doors = _doors(grid, place, rng)
 
     blocks, names = [], {}
-    wanted = list(place["pflicht"])
+    # The blocks at the rear wall and the large blocks have the least free places. Place them first.
+    wanted = sorted(place["pflicht"], key=lambda k: (library.BLOCKS[k]["wo"] != "hinten", -library.BLOCKS[k]["b"] * library.BLOCKS[k]["t"]))
     optional = list(place["wahl"])
     rng.shuffle(optional)
     amount = AMOUNT.get(spec.get("gegenstaende"), 4) + (1 if size == "gross" else 0)
@@ -133,7 +137,8 @@ def generate(spec, rng=random):
     room = {
         "id": uuid.uuid4().hex[:8], "ort": kind, "name": str(spec.get("name") or place["name"])[:40],
         "groesse": size, "breite": width, "tiefe": depth, "stil": place["stil"], "aussen": place["aussen"],
-        "licht": place["licht"], "schild": place["schild"], "tueren": doors, "bloecke": blocks,
+        "kulisse": place.get("kulisse", ""), "wetter": place.get("wetter", ""), "licht": rng.choice(place["licht"]),
+        "schild": rng.choice(place["schild"] or [""]), "tueren": doors, "bloecke": blocks,
         "sichtbar": [], "alarm": False,
     }
     room["zonen"] = _zones(grid, room, zone_count, rng)
@@ -144,10 +149,11 @@ def generate(spec, rng=random):
 def _zones(grid, room, count, rng):
     free = grid.free_cells()
     door = room["tueren"][0]
-    anchors = [{"name": "an der Tür", "x": door["x"], "z": min(door["z"] + 1, room["tiefe"] - 1), "deckung": False}]
+    start = "am Pfad" if room["kulisse"] in WILD else "an der Tür"
+    anchors = [{"name": start, "x": door["x"], "z": min(door["z"] + 1, room["tiefe"] - 1), "deckung": False}]
     ranked = sorted((b for b in room["bloecke"] if library.BLOCKS[b["typ"]].get("zone")),
                     key=lambda b: (not b["deckung"], -b["b"] * b["t"]))
-    seen = {"an der Tür"}
+    seen = {start}
     for block in ranked:
         name = library.BLOCKS[block["typ"]]["zone"]
         if name in seen:
