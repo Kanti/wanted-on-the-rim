@@ -1,1 +1,23 @@
-<!doctype html><title>x</title>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#161119">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Wanted on the Rim</title>
+  <link rel="icon" href="/web/shared/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/web/shared/style.css">
+  <link rel="stylesheet" href="/web/phone/phone.css">
+</head>
+<body>
+  <main id="view"></main>
+  <div id="dock" hidden>
+    <p id="heard" role="status"></p>
+    <form id="typing"><input id="text" autocomplete="off" maxlength="480" placeholder="Oder hier tippen" aria-label="Text statt Sprache"><button>Senden</button></form>
+    <button id="mic" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6.5-3.5a6.5 6.5 0 0 1-13 0h-2a8.5 8.5 0 0 0 7.5 8.4V23h2v-3.1a8.5 8.5 0 0 0 7.5-8.4z"/></svg><span></span></button>
+  </div>
+  <div id="sheet" hidden role="dialog" aria-modal="true"></div>
+  <script type="module" src="/web/phone/main.js"></script>
+</body>
+</html>

@@ -310,6 +310,9 @@ class Server:
             if type(error).__module__ != "wave":
                 log.exception("speech recognition failed")
             return fail(400, "Die Aufnahme ist nicht lesbar.")
+        automatic = "auto" in request.query
+        if automatic and (not re.search(r"\w", text) or game.stage.is_echo(text)):
+            return web.json_response({"text": "", "antwort": ""})
         game.microphone(token, False)
         if not re.search(r"\w", text):
             return web.json_response({"text": "", "antwort": "Ich habe nichts gehört."})
@@ -321,6 +324,8 @@ class Server:
         what = data.get("was")
         if what == "anpassen":
             game.adjust(token, data)
+        elif what == "name" and isinstance(data.get("name"), str):
+            game.c["spieler"][token]["name"] = data["name"].strip()[:30]
         elif what == "fertig":
             await game.ready(token)
         elif what == "ueberspringen":

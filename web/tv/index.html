@@ -1,1 +1,48 @@
-<!doctype html><title>x</title>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wanted on the Rim</title>
+  <link rel="icon" href="/web/shared/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/web/shared/style.css">
+  <link rel="stylesheet" href="/web/tv/tv.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="labels"></div>
+  <div id="shade"></div>
+  <main id="home" class="screen">
+    <div class="poster">
+      <p class="over">Ein Rollenspielabend am Fernseher</p>
+      <h1><span>Wanted</span><span>on the Rim</span></h1>
+      <p class="lead">Die KI leitet das Abenteuer. Eure Handys sind Mikrofon und Charakterbogen.</p>
+      <form id="new"><input id="password" type="password" placeholder="Passwort" autocomplete="current-password" hidden><button class="big">Neue Kampagne</button></form>
+      <p id="home-error" class="error" role="alert"></p>
+      <p id="home-status" class="status"></p>
+    </div>
+    <section id="saved" hidden><h2>Weiterspielen</h2><ul id="campaigns"></ul></section>
+  </main>
+  <main id="lobby" class="screen" hidden>
+    <section class="ticket"><img id="qr" alt="QR-Code zum Beitreten"><div><p>Mit dem Handy scannen</p><p class="code" id="code"></p><p class="small" id="address"></p></div></section>
+    <section class="crew-wall"><header><h2>Wer ist an Bord?</h2><p id="lobby-hint"></p></header><ul id="posters"></ul>
+      <footer><div class="choice" id="length" role="radiogroup" aria-label="Länge der Kampagne"></div><button class="big" id="start" disabled>Abflug</button></footer></section>
+  </main>
+  <div id="hud" hidden>
+    <header id="place"><h2 id="room"></h2><p id="story"></p></header>
+    <div id="stock"></div>
+    <div id="round" hidden></div>
+    <div id="thinking" hidden><i></i><i></i><i></i><span></span></div>
+    <div id="offer" hidden><span id="offer-name"></span><p id="offer-text"></p><small id="offer-hint"></small></div>
+    <div id="subtitle" hidden><b></b><p></p></div>
+    <ul id="crew"></ul>
+  </div>
+  <div id="dice" hidden></div>
+  <div id="curtain" hidden><div class="stars"></div><p id="curtain-text"></p></div>
+  <main id="pause" class="screen" hidden><div class="card"><h2>Pause</h2><p>Alles ist gespeichert. Ihr könnt jetzt oder an einem anderen Abend weiterspielen.</p><img id="pause-qr" alt="QR-Code zum Beitreten"><p class="code" id="pause-code"></p><ul id="present"></ul><button class="big" id="resume">Weiterspielen</button></div></main>
+  <main id="end" class="screen" hidden><div class="card"><h2 id="end-title"></h2><p>Eure Geschichte ist zu Ende. Dieselbe Crew kann sofort in die nächste starten.</p><div class="choice" id="end-length" role="radiogroup" aria-label="Länge der Kampagne"></div><button class="big" id="again">Neue Geschichte</button></div></main>
+  <nav id="tools" aria-label="Einstellungen"></nav>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/web/tv/main.js"></script>
+</body>
+</html>

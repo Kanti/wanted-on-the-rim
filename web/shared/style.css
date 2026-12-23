@@ -1,0 +1,26 @@
+@font-face { font-family: Barlow; font-weight: 400; src: url(/web/vendor/fonts/barlow-latin-400-normal.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Barlow; font-weight: 600; src: url(/web/vendor/fonts/barlow-latin-600-normal.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Barlow; font-weight: 700; src: url(/web/vendor/fonts/barlow-latin-700-normal.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 700; src: url(/web/vendor/fonts/big-shoulders-display-latin-700-normal.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Big Shoulders Display"; font-weight: 900; src: url(/web/vendor/fonts/big-shoulders-display-latin-900-normal.woff2) format("woff2"); font-display: swap; }
+
+:root {
+  --night: #161119; --coal: #231b26; --plum: #35283a; --paper: #f6e9cf; --paper-dark: #e3cfa8; --ink: #2a1c1e;
+  --rust: #e0592a; --gold: #f0ab3c; --teal: #2fb8b4; --red: #e5392f; --muted: #b9a896;
+  --poster: "Big Shoulders Display", Impact, sans-serif; --text: Barlow, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { font-family: var(--text); color: var(--paper); background: var(--night); line-height: 1.4; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3 { font-family: var(--poster); font-weight: 900; line-height: .95; text-wrap: balance; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.symbol { width: 1em; height: 1em; fill: currentColor; vertical-align: -.12em; }
+.symbol.stern { color: #ffe08a; } .symbol.funke { color: #7ff0ea; } .symbol.riss { color: #ff8f7c; } .symbol.lampe { color: #ffb24a; }
+.die { display: inline-grid; place-items: center; grid-auto-flow: column; gap: .04em; width: 1.7em; height: 1.7em; border-radius: .34em; background: linear-gradient(145deg, #3387b5, #1d5680); box-shadow: inset 0 0 0 .06em rgba(255,255,255,.28), 0 .12em .3em rgba(0,0,0,.45); }
+.die.gold { background: linear-gradient(145deg, #e0a336, #9c6418); } .die.gold .stern { color: #fff6d6; }
+.die.bedrohung { background: linear-gradient(145deg, #a8322b, #68191b); } .die.elite { background: linear-gradient(145deg, #5b1a3f, #2b0d24); box-shadow: inset 0 0 0 .08em #ff6a5a, 0 .12em .3em rgba(0,0,0,.5); }
+.die .symbol { width: .78em; height: .78em; } .die .symbol:only-child { width: 1.05em; height: 1.05em; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }

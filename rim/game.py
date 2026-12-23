@@ -36,7 +36,7 @@ class Stage:
         self.tv, self.phones, self.audio = set(), {}, {}
         self.lines = asyncio.Queue()
         self.open_lines = {}
-        self.talking = None
+        self.spoken = []
         self.task = asyncio.create_task(self._run())
 
     async def wait(self, seconds):
@@ -87,6 +87,15 @@ class Stage:
         line = self.open_lines.pop(line_id, None)
         if line:
             line.done.set()
+            self.spoken = [*self.spoken[-6:], (time.monotonic(), line.text)]
+
+    def is_echo(self, text):
+        """Return True if an open microphone recorded the voice of the TV and not a player."""
+        words = re.findall(r"\w+", text.lower())
+        now = time.monotonic()
+        lines = [t for when, t in self.spoken if now - when < 12] + [line.text for line in self.open_lines.values()]
+        heard = set(re.findall(r"\w+", " ".join(lines).lower()))
+        return bool(words) and sum(w in heard for w in words) / len(words) >= 0.7
 
     async def silence(self):
         """Wait until the TV played all sentences."""
@@ -467,7 +476,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             figure["anwesend"] = False
             figure["ort"] = c.get("raum")
         for figure in c["figuren"].values():
-            if figure["art"] == "npc" and figure["tot"]:
+            if figure["tot"]:
                 figure["anwesend"] = False
         c["raum"] = room["id"]
         c["szenenziel"] = short(spec.get("ziel"), 250)
@@ -527,7 +536,12 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         used = {tuple(f["platz"]) for f in self.c["figuren"].values()
                 if f.get("anwesend") and f["platz"] and f is not figure}
         free = [c for c in zone["zellen"] if tuple(c) not in used] or zone["zellen"]
-        figure["zone"], figure["platz"] = zone_id, free[0]
+
+        def space(cell):
+            # More than two cells of space do not make the picture better.
+            return min([2.5, *(((cell[0] - x) ** 2 + (cell[1] - z) ** 2 * 0.4) ** 0.5 for x, z in used)])
+
+        figure["zone"], figure["platz"] = zone_id, max(free, key=space)
 
     # Input of the players
 
