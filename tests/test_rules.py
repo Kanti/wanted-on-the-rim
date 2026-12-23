@@ -56,5 +56,4 @@ def test_awards_are_different_and_fit_the_deeds():
     assert [result[f]["titel"] for f in "abcd"] == ["Schrecken des Rands", "Silberzunge", "Stehaufmännchen", "Unverzichtbar"]
     assert result["a"]["text"] == "Gegner ausgeschaltet: 4"
     many = rules.awards([{"id": str(i), "werte": {k: 3 for k, _, _ in rules.AWARDS[:5]}} for i in range(8)])
-    titles = [a["titel"] for a in many.values() if a["titel"] != "Unverzichtbar"]
-    assert len(titles) == len(set(titles)) == 5
+    assert len({a["titel"] for a in many.values()}) == 8

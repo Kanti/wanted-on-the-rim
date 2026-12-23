@@ -106,6 +106,10 @@ AWARDS = [
     ("vergeigt", "Pechvogel mit Stil", "Vergeigte Proben: {n}"),
     ("proben", "Immer mittendrin", "Gewagte Proben: {n}"),
 ]
+# Figures without a claim get one of these awards.
+OTHER_AWARDS = [("Unverzichtbar", "Ohne diese Figur? Niemals."), ("Ruhepol", "Blieb ruhig, als es knallte."), ("Herz der Crew", "Hielt alle zusammen."),
+                ("Stilles Wasser", "Sah mehr, als alle dachten."), ("Rückendeckung", "War da, als es zählte."), ("Unbekannte Größe", "Hat noch ein Geheimnis."),
+                ("Guter Geist", "Kannte immer den Fluchtweg."), ("Legende im Werden", "Der große Auftritt kommt noch.")]
 
 
 def awards(figures):
@@ -124,7 +128,11 @@ def awards(figures):
     for _, _, figure_id, title, text in sorted(claims):
         if figure_id not in result and title not in [a["titel"] for a in result.values()]:
             result[figure_id] = {"titel": title, "text": text}
-    return {f["id"]: result.get(f["id"], {"titel": "Unverzichtbar", "text": "Ohne diese Figur wäre alles anders gekommen."}) for f in figures}
+    others = [f["id"] for f in figures if f["id"] not in result]
+    for number, figure_id in enumerate(others):
+        title, text = OTHER_AWARDS[number % len(OTHER_AWARDS)]
+        result[figure_id] = {"titel": title, "text": text}
+    return result
 
 
 def upgrade_count(traits):
