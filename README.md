@@ -11,25 +11,140 @@ Dies ist eine erste Version zum Ausprobieren.
 
 ## Installation
 
-Voraussetzungen: ein Linux-Server mit Docker, etwa 3 GB freiem Arbeitsspeicher und 5 GB freiem Speicherplatz, dazu ein [nginx-proxy](https://github.com/nginx-proxy/nginx-proxy) mit acme-companion und eine Domain. **Ohne HTTPS geben Handys das Mikrofon nicht frei**, dann bleibt nur Tippen.
+Die Schritte sind so beschrieben, dass sie ein Mensch oder ein KI-Agent der Reihe nach ausführen kann. Jeder Schritt endet mit einer Prüfung.
 
-1. Dateien holen:
+### Voraussetzungen
 
-   ```bash
-   mkdir -p wanted-on-the-rim && cd wanted-on-the-rim
-   curl -fsSLO https://raw.githubusercontent.com/Kanti/wanted-on-the-rim/main/docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/Kanti/wanted-on-the-rim/main/.env.example -o .env
-   chmod 600 .env
-   ```
+- Linux-Server (x86-64) mit Docker und Docker Compose ab Version 2, etwa 3 GB freier Arbeitsspeicher und 5 GB freier Speicherplatz
+- [nginx-proxy](https://github.com/nginx-proxy/nginx-proxy) mit [acme-companion](https://github.com/nginx-proxy/acme-companion), beide laufen schon. Für andere Fälle siehe [Ohne nginx-proxy](#ohne-nginx-proxy).
+- Eine Domain, deren DNS-Eintrag auf den Server zeigt. **Ohne HTTPS geben Handys das Mikrofon nicht frei**, dann bleibt nur Tippen.
+- Ausgehende Verbindungen zu `ghcr.io`, `huggingface.co` samt `*.hf.co`, `registry.npmjs.org` und `api.anthropic.com`
 
-2. In `.env` die Domain, das Netzwerk des Proxys und den Zugang zum Spielleiter eintragen. `docker network ls` zeigt die Netzwerke.
-3. Starten:
+Diese Angaben kann nur ein Mensch machen. Ein Agent fragt danach, bevor er anfängt:
 
-   ```bash
-   docker compose up -d
-   ```
+| Angabe | Woher |
+| --- | --- |
+| Domain | frei wählbar, der DNS-Eintrag muss vorher stehen |
+| Token für Claude Code | `claude setup-token` auf einem Rechner mit Claude Code und einem Claude-Abo |
 
-Beim ersten Start lädt der Server etwa 1 GB für Stimmen, Spracherkennung und Spielleiter in das Volume `data`. Der Startbildschirm zeigt, wenn noch etwas fehlt.
+**Das Token ist ein Geheimnis.** Der Mensch trägt es selbst auf dem Server in `.env` ein. Es gehört nicht in einen Chat, ein Ticket oder ein Repository. Die Datei `.env` und die Ausgabe von `docker compose config` enthalten es im Klartext, ein Agent gibt beides nicht aus.
+
+### 1. Dateien holen
+
+`VERSION` ist der Branch, dessen README du gerade liest. Meldet `curl` den Fehler 404, gibt es die Dateien in diesem Branch nicht.
+
+```bash
+VERSION=main
+mkdir -p ~/wanted-on-the-rim && cd ~/wanted-on-the-rim
+curl -fsSLO "https://raw.githubusercontent.com/Kanti/wanted-on-the-rim/$VERSION/docker-compose.yml"
+curl -fsSL "https://raw.githubusercontent.com/Kanti/wanted-on-the-rim/$VERSION/.env.example" -o .env
+chmod 600 .env
+sed -i "s/^RIM_TAG=.*/RIM_TAG=$VERSION/" .env
+```
+
+Prüfung: `ls -A` zeigt `.env` und `docker-compose.yml`. Alle weiteren Befehle laufen in diesem Ordner.
+
+### 2. Netzwerk des Proxys finden
+
+```bash
+docker ps --format '{{.Names}}  {{.Image}}  {{.Networks}}' | grep -i proxy
+```
+
+Die letzte Spalte beim Container von nginx-proxy ist der Name für `PROXY_NETWORK`. Stehen dort mehrere, passt jedes davon. Heißt das Netzwerk `bridge`, braucht der Proxy zuerst ein eigenes:
+
+```bash
+docker network create proxy && docker network connect proxy NAME_DES_PROXY_CONTAINERS
+```
+
+### 3. Einstellungen eintragen
+
+Domain und Netzwerk anpassen, das Passwort entsteht zufällig:
+
+```bash
+sed -i "s/^DOMAIN=.*/DOMAIN=rim.example.com/; s/^PROXY_NETWORK=.*/PROXY_NETWORK=proxy/; s/^RIM_PASSWORD=.*/RIM_PASSWORD=$(openssl rand -hex 6)/" .env
+```
+
+Danach trägt der Mensch das Token bei `CLAUDE_CODE_OAUTH_TOKEN=` ein, ohne Anführungszeichen und Leerzeichen:
+
+```bash
+nano .env
+```
+
+Prüfung, ohne das Token zu zeigen:
+
+```bash
+docker compose config -q && grep -E '^(DOMAIN|PROXY_NETWORK|RIM_TAG)=' .env && grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' .env && echo "Token ist eingetragen"
+```
+
+| Einstellung in `.env` | Pflicht | Bedeutung |
+| --- | --- | --- |
+| `DOMAIN` | ja | Adresse des Spiels, ohne `https://` |
+| `PROXY_NETWORK` | ja | Docker-Netzwerk von nginx-proxy |
+| `RIM_TAG` | ja | Version des Images: der Name des Branches, `latest` entspricht `main` |
+| `CLAUDE_CODE_OAUTH_TOKEN` | nein | Zugang zum Spielleiter. Ohne Token gibt es nur feste Texte. |
+| `RIM_PASSWORD` | empfohlen | Nur wer es kennt, kann neue Kampagnen starten. Ist es leer, kann jeder mit der Adresse auf euer Kontingent spielen. |
+| `RIM_BRAINS`, `RIM_LOCAL_URL` | nein | siehe [Spielleiter](#spielleiter) |
+
+### 4. Starten
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Beim ersten Start lädt der Server etwa 1 GB für Stimmen, Spracherkennung und Spielleiter in das Volume `data`. Das dauert je nach Leitung einige Minuten.
+
+### 5. Prüfen
+
+Zustand des Servers:
+
+```bash
+docker compose exec -T rim python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/api/health').read().decode())"
+```
+
+Fertig ist er, wenn die Antwort so aussieht. Steht irgendwo noch `laedt` oder `"laedt": true`, nach einer Minute noch einmal prüfen.
+
+```json
+{"ok": true, "stimmen": "bereit", "ohren": "bereit", "kopf": {"name": null, "fehler": "", "laedt": false, "bereit": ["Claude Code"]}, "kampagnen": 0, "passwort": true}
+```
+
+`bereit` bei `kopf` sagt nur, dass Claude Code installiert ist. Ob das Token stimmt, zeigt dieser Befehl. Er antwortet mit `OK` und verbraucht ein wenig Kontingent:
+
+```bash
+docker compose exec -T rim sh -c 'HOME=/data/claude /data/claude/bin/claude-* -p "Antworte nur mit OK" --model haiku < /dev/null'
+```
+
+Zuletzt der Weg über Proxy und Zertifikat. Das Zertifikat braucht nach dem ersten Start bis zu zwei Minuten:
+
+```bash
+curl -fsS "https://$(grep ^DOMAIN= .env | cut -d= -f2)/api/health"
+```
+
+Kommt dieselbe Antwort, ist das Spiel fertig eingerichtet. Zum Spielen braucht der Mensch noch die Adresse und das Passwort aus `.env`.
+
+### Wenn etwas nicht klappt
+
+`docker compose logs --tail 100 rim` zeigt das Protokoll.
+
+| Anzeichen | Ursache und Lösung |
+| --- | --- |
+| `network … declared as external, but could not be found` | `PROXY_NETWORK` ist falsch, siehe Schritt 2. |
+| `failed to resolve reference … not found` beim Laden | Zu `RIM_TAG` gibt es kein Image. Der Wert muss ein Branch sein, für den der Workflow „Image“ schon durchgelaufen ist. |
+| `503` vom Proxy | Der Proxy findet den Container nicht. `docker compose ps` muss `healthy` zeigen, `DOMAIN` und `PROXY_NETWORK` müssen stimmen. |
+| Fehler beim Zertifikat | Der DNS-Eintrag zeigt nicht auf den Server, oder die Ausstellung läuft noch. Das Protokoll des acme-companion nennt den Grund. |
+| `stimmen` oder `ohren` ist `fehler` | Der Download von `huggingface.co` ist gescheitert. Verbindung prüfen, dann `docker compose restart rim`. |
+| `bereit` bei `kopf` ist leer | Es ist kein Token eingetragen, oder `registry.npmjs.org` ist nicht erreichbar. Nach einer Änderung in `.env` hilft `docker compose up -d`. |
+| `401 Invalid bearer token` | Das Token ist falsch oder abgelaufen. Ein neues eintragen, dann `docker compose up -d`. |
+| Das Handy bietet nur Tippen an | Die Seite läuft ohne HTTPS, oder der Browser darf das Mikrofon nicht benutzen. |
+
+### Ohne nginx-proxy
+
+Zum Ausprobieren auf einem einzelnen Rechner reicht ein Befehl. Das Spiel läuft dann unter `http://localhost:8000`, mit einfachem Spielleiter und nur auf diesem Rechner:
+
+```bash
+docker run -d --name rim -p 127.0.0.1:8000:8000 -v rim:/data ghcr.io/kanti/wanted-on-the-rim:main
+```
+
+Hinter einem anderen Reverse-Proxy gilt: HTTPS davor, Port 8000 im Container als Ziel, mindestens 3 MB für Uploads erlauben und Antworten nicht puffern, sonst kommen Live-Nachrichten verspätet an.
 
 ### Spielleiter
 
@@ -41,15 +156,19 @@ Beim ersten Start lädt der Server etwa 1 GB für Stimmen, Spracherkennung und S
 
 `RIM_BRAINS` legt die Reihenfolge fest. Antwortet der erste nicht, übernimmt der nächste.
 
-Mit `RIM_PASSWORD` können nur Personen mit Passwort neue Kampagnen starten. Das ist sinnvoll, sobald die Domain öffentlich erreichbar ist.
-
 ### Aktualisieren und sichern
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-Alle Kampagnen liegen in der Datei `rim.db` im Volume `data`.
+Alle Kampagnen liegen in der Datenbank `rim.db` im Volume `data`. Dieser Befehl legt eine Sicherung in den aktuellen Ordner, auch während jemand spielt:
+
+```bash
+docker compose exec -T rim python -c "import sqlite3; sqlite3.connect('/data/rim.db').execute('VACUUM INTO \'/data/sicherung.db\'')" && docker compose cp rim:/data/sicherung.db "rim-$(date +%F).db" && docker compose exec -T rim rm /data/sicherung.db
+```
+
+**`docker compose down -v` löscht alle Kampagnen.** `docker compose down` ohne `-v` behält sie.
 
 ## So spielt ihr
 
