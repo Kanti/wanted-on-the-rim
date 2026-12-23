@@ -147,3 +147,11 @@ def test_the_demo_understands_the_ideas_of_the_phone():
              "Ich untersuche das genauer: Steckbrief.": "suche", "Ich nehme das hier mit: Steckbrief der Crew.": "nehmen", "Ich verstecke mich hier: Fass.": "schleichen", "Ich laufe hierhin: an der Tür.": "bewegung"}
     for text, kind in ideas.items():
         assert next((k for k, pattern in VERBS.items() if re.search(pattern, text.lower())), None) == kind, text
+
+
+def test_the_readme_names_each_library_file():
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    table = text[text.index("### Bibliothek erweitern"):text.index("## Verwendete Bausteine")]
+    assert set(re.findall(r"`(\w+\.json)`", table)) == {path.name for path in (ROOT / "library").glob("*.json")}
+    for path in re.findall(r"`((?:web|tests)/[\w/.]+)`", table):
+        assert (ROOT / path).exists(), path

@@ -7,7 +7,7 @@ Ein Rollenspielabend am Fernseher mit einem KI-Spielleiter. Der Fernseher zeigt 
 - **Alles bleibt auf eurem Server:** Spracherkennung und Stimmen laufen lokal. Nur der Text für den Spielleiter geht an Claude, falls ihr kein lokales Modell benutzt.
 - **Keine Konten:** Der Fernseher merkt sich ein zufälliges Kennwort je Kampagne. Damit geht es am nächsten Abend weiter.
 
-Dies ist eine erste Version zum Ausprobieren.
+Dies ist eine frühe Version zum Ausprobieren.
 
 ## Installation
 
@@ -176,7 +176,22 @@ docker compose exec -T rim python -c "import sqlite3; sqlite3.connect('/data/rim
 2. Mit den Handys den QR-Code scannen und die Figur mit eigenen Worten beschreiben.
 3. Die Länge wählen und ablegen.
 4. Den großen Knopf halten und sagen, was die Figur tut. Kurz antippen geht auch, dann endet die Aufnahme nach einer Sprechpause.
-5. Unten rechts am Fernseher liegen Pause, Mikrofon-Modus, Ton und Grafik. Sie erscheinen, sobald sich die Maus bewegt.
+5. Wenn euch nichts einfällt: Das Handy zeigt unter „Um dich herum“ Personen, Gegenstände und Bereiche. Ein Tipp darauf schlägt passende Sätze vor.
+6. Nach dem Finale bekommt jede Figur eine Auszeichnung. Mit derselben Crew könnt ihr gleich eine neue Geschichte beginnen.
+
+Vor dem Abflug könnt ihr am Handy alles anpassen: Aussehen, Stimme mit Hörprobe, Waffe, Schutz, Gadget und je einen Zusatz.
+
+### Tasten am Fernseher
+
+Der Menü-Knopf oben rechts erscheint, sobald sich die Maus bewegt. Dort stehen Pause, Mikrofon-Modus, Lautstärke, Bildqualität und Vollbild.
+
+| Taste | Wirkung |
+| --- | --- |
+| Leertaste | Pause und weiter |
+| N | Nächste Szene, wenn an diesem Ort alles erledigt ist |
+| M | Menü |
+| F | Vollbild |
+| Pfeiltasten und Enter | Auswahl ohne Maus, auch mit einer Fernbedienung |
 
 ### Würfel
 
@@ -205,6 +220,21 @@ Der Server läuft dann auf Port 8000. `localhost` darf das Mikrofon auch ohne HT
 | `library` | Gegenstände, Räume, Aussehen und Stimmen als JSON |
 | `web/tv`, `web/phone` | Die Seiten für Fernseher und Handy, ohne Build-Schritt |
 | `tests` | Tests, auch ganze Kampagnen ohne KI |
+
+### Bibliothek erweitern
+
+Die Inhalte stehen als JSON im Ordner `library`. Der Spielleiter wählt daraus aus, die Engine kennt nur diese Einträge.
+
+| Datei | Inhalt |
+| --- | --- |
+| `items.json` | Waffen, Schutz, Gadgets, Zusätze und Kleinkram |
+| `blocks.json` | Einrichtung wie Theke, Konsole oder Gleiter |
+| `places.json` | Orte mit Licht, Wetter und passender Einrichtung |
+| `looks.json` | Völker, Staturen, Frisuren, Kleidung und Farben |
+| `voices.json` | Stimmen der Figuren |
+| `demo.json` | Geschichten, Rollen und Texte des einfachen Spielleiters |
+
+Neue Waffen brauchen eine Zeichnung in `web/shared/weapons.js`, neue Einrichtung braucht ein Modell in `web/tv/furniture.js` und ein neues Aussehen eine Zeichnung in `web/shared`. `uv run pytest tests/test_library.py` meldet, was fehlt.
 
 ## Verwendete Bausteine
 
