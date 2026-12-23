@@ -74,7 +74,7 @@ let drawn = "", step = "";
 function render() {
   if (!token || !state) { if (token) return; renderCode(state === null && code ? "Die Verbindung ist getrennt." : ""); return; }
   if (state.phase === "weg") { token = null; const known = store.get("handy", {}); delete known[code]; store.set("handy", known); renderCode("Du bist nicht mehr dabei."); return; }
-  if (step !== state.schritt) { step = state.schritt; hear(""); }
+  if (step !== state.schritt + state.arbeitet) { if (step && !step.startsWith(state.schritt)) hear(""); step = state.schritt + state.arbeitet; document.activeElement?.blur(); }
   const figures = state.figuren; if (!figures.some((f) => f.id === speaker)) speaker = figures[0]?.id || null;
   const me = figures.find((f) => f.id === speaker), playing = state.phase === "spiel" && state.schritt === "fertig";
   recorder.automatic(Boolean(recorder.context) && playing && !state.pause && (state.mikrofon === "offen" || (state.mikrofon === "misch" && Boolean(state.angebot))));

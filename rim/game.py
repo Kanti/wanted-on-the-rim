@@ -640,6 +640,9 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         kind = action["art"]
         if kind in ("frage", "gespraech", "unmoeglich", "unklar"):
             if kind == "gespraech":
+                if action["zone"] and action["zone"] != figure["zone"] and not self.c["kampf"]:
+                    self._place(figure, action["zone"])
+                    self.push()
                 self.note(f"{figure['name']} sagt: „{action['satz']}“")
             await self.tell(self.gm.talk(self.c, figure, action), log_it=kind in ("gespraech", "unmoeglich"))
             if kind == "gespraech" and self.c["kampf"]:
