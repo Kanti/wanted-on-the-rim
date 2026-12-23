@@ -1,0 +1,82 @@
+name: Image
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/kanti/wanted-on-the-rim
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["not nonsense", "nonsense"]
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install uv==0.11.32
+      - run: uv sync --frozen
+      - run: uv run pytest -q -k "${{ matrix.part }}"
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the image
+        run: |
+          docker build --tag rim:test \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} .
+      - name: Start the image and make a campaign
+        run: |
+          docker run --detach --name rim --env RIM_SPEECH=0 --publish 8000:8000 --volume rim:/data rim:test
+          for i in $(seq 30); do curl --silent --fail http://localhost:8000/api/health && break; sleep 1; done
+          token=$(curl --fail --silent --show-error --json '{}' http://localhost:8000/api/campaigns | jq --raw-output .token)
+          curl --fail --silent --show-error http://localhost:8000/ | grep --quiet "Wanted"
+          docker exec rim python -c "import supertonic, onnx_asr; from rim import speech"
+          docker restart rim
+          curl --fail --silent --retry 20 --retry-all-errors --retry-delay 1 http://localhost:8000/api/health
+          curl --fail --silent --show-error --json "{\"tokens\": [\"$token\"]}" http://localhost:8000/api/campaigns/list | grep lobby
+      - name: Show the log if there is an error
+        if: failure()
+        run: docker logs rim
+      - name: Keep the image for the next job
+        run: docker save rim:test | gzip -1 > rim.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: rim.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: [test, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - name: Publish the image
+        env:
+          TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          gunzip --stdout rim.tar.gz | docker load
+          echo "$TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          tag=$(echo "$BRANCH" | tr -c 'A-Za-z0-9_.\n-' '-')
+          docker tag rim:test "$IMAGE:$tag"
+          docker push "$IMAGE:$tag"
+          if [ "$BRANCH" = main ]; then docker tag rim:test "$IMAGE:latest" && docker push "$IMAGE:latest"; fi

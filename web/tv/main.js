@@ -30,7 +30,10 @@ async function showHome() {
   const [health, list] = await Promise.all([fetch("/api/health").then((r) => r.json()).catch(() => null), send("/api/campaigns/list", { tokens }).catch(() => [])]);
   if (token) return;
   $("password").hidden = !health?.passwort; $("password").value = store.get("passwort", "");
-  $("home-status").textContent = !health ? "Der Server antwortet nicht." : health.stimmen === "laedt" || health.ohren === "laedt" ? "Stimmen und Spracherkennung laden noch. Beim ersten Start dauert das ein paar Minuten." : "";
+  $("home-status").textContent = !health ? "Der Server antwortet nicht." : [
+    (health.stimmen === "laedt" || health.ohren === "laedt" || health.kopf.laedt) && "Der Server lädt noch Stimmen, Spracherkennung oder den Spielleiter. Beim ersten Start dauert das ein paar Minuten.",
+    !health.kopf.laedt && !health.kopf.bereit?.length && "Es ist keine KI eingerichtet. Ein einfacher Spielleiter mit festen Texten übernimmt.",
+    (health.stimmen === "fehler" || health.ohren === "fehler") && "Stimmen oder Spracherkennung fehlen. Tippen und Mitlesen geht trotzdem."].filter(Boolean).join(" ");
   if (health && $("home-status").textContent) setTimeout(() => { if (!token) showHome(); }, 6000);
   $("saved").hidden = !list.length;
   $("campaigns").replaceChildren(...list.map((c) => el("li", {},
@@ -136,6 +139,7 @@ function hud(s) {
   part("stock", [s.vorraete, s.fortschritt], () => $("stock").replaceChildren(el("span", {}, "Wendepunkte ", el("b", {}, `${s.fortschritt[0]}/${s.fortschritt[1]}`)), el("span", {}, "Medikits ", el("b", {}, String(s.vorraete.medikits))), el("span", {}, "Treibstoff ", el("b", {}, String(s.vorraete.treibstoff)))));
   $("round").hidden = !s.kampf; if (s.kampf) { const names = s.kampf.offen.map((id) => s.figuren.find((f) => f.id === id)?.name).filter(Boolean); part("round", [s.kampf.runde, names], () => $("round").replaceChildren(`Runde ${s.kampf.runde}`, el("small", {}, names.length ? "Noch dran: " + names.join(", ") : "Die Gegner ziehen"))); }
   const busy = s.aufstieg.length ? "Sucht euch auf dem Handy eine Verbesserung aus" : s.denkt; $("thinking").hidden = !busy; $("thinking").lastElementChild.textContent = busy || "";
+  $("brain").hidden = !(s.kopf && !s.kopf.name && s.kopf.fehler);
   $("offer").hidden = !s.angebot; if (s.angebot) { $("offer-name").textContent = s.figuren.find((f) => f.id === s.angebot.figur)?.name || ""; $("offer-text").textContent = s.angebot.text; $("offer-hint").textContent = s.angebot.aufwand ? (s.angebot.aufwand === "haupt" ? "Das ist deine Hauptaktion." : "Das machst du nebenbei.") : "Falsch verstanden? Sag es einfach."; $("subtitle").hidden = true; }
   const crew = s.figuren.filter((f) => f.art !== "npc" && !f.tot);
   part("crew", [crew, s.kampf, s.angebot?.figur], () => $("crew").replaceChildren(...crew.map((f) => el("li", { "data-w": f.wunden, class: [f.weg ? "weg" : "", s.angebot?.figur === f.id ? "aktiv" : "", s.kampf ? (s.kampf.offen.includes(f.id) ? "dran" : "fertig") : ""].join(" ") }, portrait(f), el("b", {}, f.name), el("span", {}, f.weg ? "nicht dabei" : f.verbunden || f.art === "begleiter" ? f.zustand : "Handy getrennt")))));

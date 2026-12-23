@@ -9,7 +9,7 @@ import time
 
 import aiohttp
 
-from . import config
+from . import claude_cli, config
 
 log = logging.getLogger("rim.brains")
 COOLDOWN = 60
@@ -65,13 +65,23 @@ class ClaudeBrain:
 
     def __init__(self, system):
         self.system = system
+        self.binary = config.CLAUDE_BIN
         self.waiting = {}  # model -> started processes that wait for a prompt
         self.starts = asyncio.Lock()
         self.closed = False
         self.refills = set()
 
     async def available(self):
-        return bool(config.CLAUDE_BIN)
+        return bool(self.binary)
+
+    async def prepare(self):
+        try:
+            self.binary = await claude_cli.install()
+        except (aiohttp.ClientError, OSError, ValueError, StopIteration, asyncio.TimeoutError) as error:
+            log.error("The game cannot install the Claude Code CLI: %r", error)
+            self.binary = ""
+        if self.binary:
+            await self._refill()
 
     async def _start(self, model):
         home = config.DATA.resolve() / "claude"
@@ -83,7 +93,7 @@ class ClaudeBrain:
         if config.CLAUDE_TOKEN:
             env["HOME"] = str(home)
         return await asyncio.create_subprocess_exec(
-            config.CLAUDE_BIN, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            self.binary, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--model", model, "--effort", "low", "--system-prompt", self.system, "--tools", "",
             "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--disable-slash-commands",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -159,15 +169,17 @@ class Brains:
         self.paused = {}
         self.active = None
         self.last_error = ""
+        self.task = None
         self.lock = asyncio.Semaphore(3)
 
     async def start(self):
         for brain in self.brains:
-            if isinstance(brain, ClaudeBrain) and await brain.available():
-                asyncio.get_running_loop().create_task(brain._refill())
+            if isinstance(brain, ClaudeBrain):
+                self.task = asyncio.get_running_loop().create_task(brain.prepare())
 
     def status(self):
-        return {"name": self.active.label if self.active else None, "fehler": self.last_error}
+        return {"name": self.active.label if self.active else None, "fehler": self.last_error, "laedt": bool(self.task and not self.task.done()),
+                "bereit": [b.label for b in self.brains if (config.LOCAL_URL if isinstance(b, LocalBrain) else b.binary)]}
 
     async def stream(self, prompt, schema=None, good=False, max_tokens=700, think=False):
         async with self.lock:

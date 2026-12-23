@@ -1,0 +1,45 @@
+# Copy .env.example to .env and set your values there.
+services:
+  rim:
+    image: ghcr.io/kanti/wanted-on-the-rim:${RIM_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    environment:
+      VIRTUAL_HOST: ${DOMAIN:?Set DOMAIN in the file .env}
+      VIRTUAL_PORT: "8000"
+      LETSENCRYPT_HOST: ${DOMAIN}
+      TZ: Europe/Berlin
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      RIM_PASSWORD: ${RIM_PASSWORD:-}
+      RIM_BRAINS: ${RIM_BRAINS:-local,claude}
+      RIM_LOCAL_URL: ${RIM_LOCAL_URL:-}
+      RIM_LOCAL_MODEL: ${RIM_LOCAL_MODEL:-local}
+      RIM_CLAUDE_GOOD: ${RIM_CLAUDE_GOOD:-sonnet}
+      RIM_CLAUDE_FAST: ${RIM_CLAUDE_FAST:-haiku}
+    volumes:
+      - data:/data
+    networks:
+      - default
+      - proxy
+    mem_limit: 6g
+
+  # Optional: a language model on this server. Start it with: docker compose --profile lokal up -d
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    profiles: [lokal]
+    restart: unless-stopped
+    command: --hf-repo ${LLM_REPO:-ggml-org/gemma-4-E4B-it-GGUF} --ctx-size 16384 --parallel 1 --jinja --reasoning-budget 0 --host 0.0.0.0 --port 8080
+    environment:
+      LLAMA_CACHE: /models
+    volumes:
+      - models:/models
+    mem_limit: 9g
+
+volumes:
+  data:
+  models:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?Set PROXY_NETWORK in the file .env}
