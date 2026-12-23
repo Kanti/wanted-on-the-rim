@@ -209,7 +209,11 @@ class GameMaster:
 
     async def tell(self, c, prompt, fallback, good=True, max_tokens=500):
         """Stream a narration as (speaker, sentence). The speaker is a figure ID or None for the narrator."""
-        names = {f["name"].lower(): f["id"] for f in present(c, "npc")}
+        # If two figures have the same name, use the one in the room.
+        names = {}
+        for figure in sorted(c["figuren"].values(), key=lambda f: (f["art"] != "npc", not f["anwesend"])):
+            if not figure["tot"]:
+                names.setdefault(figure["name"].lower(), figure["id"])
         started = False
         try:
             async for speaker, sentence in sentences(self.brains.stream(prompt, None, good, max_tokens), names):
@@ -278,12 +282,12 @@ Du hast gefragt: „{question}“ Die Antwort: „{answer}“
 
 Baue eine Kampagne aus ihren Eigenschaften und Vorgeschichten.
 - titel: höchstens fünf Wörter. thema: ein Satz.
-- gegenspieler: ein glaubwürdiger Bösewicht mit eigenem Motiv, der mit einer der Vorgeschichten zu tun hat.
+- gegenspieler: ein glaubwürdiger Bösewicht mit eigenem Motiv, der mit einer der Vorgeschichten zu tun hat. stimme: Schlagworte aus: {VOICE_TAGS}.
 - fraktionen: genau zwei, mit eigenen erfundenen Namen.
 - wendepunkte: genau {points}, in der Reihenfolge der Story. Jeder ist ein Ereignis, das etwas verändert, kein Ort. Der letzte ist das Finale gegen den Gegenspieler.
 - bedrohung: etwas, das im Hintergrund schlimmer wird, wenn die Crew scheitert oder trödelt.
 Jeder Text hat höchstens zwei Sätze."""
-        schema = obj(titel=STR, thema=STR, gegenspieler=obj(name=STR, beschreibung=STR, ziel=STR),
+        schema = obj(titel=STR, thema=STR, gegenspieler=obj(name=STR, beschreibung=STR, ziel=STR, stimme=arr(STR, 3)),
                      fraktionen=arr(obj(name=STR, beschreibung=STR), 2), wendepunkte=arr(obj(titel=STR, text=STR), points),
                      bedrohung=obj(name=STR, beschreibung=STR))
         data = await self._try(self._json(prompt, schema, max_tokens=1600, think=True), lambda: self.demo.campaign(c, points))
@@ -293,7 +297,7 @@ Jeder Text hat höchstens zwei Sätze."""
         plot += demo["wendepunkte"][len(plot):points]
         return {
             "titel": short(data.get("titel") or demo["titel"], 60), "thema": short(data.get("thema") or demo["thema"], 200),
-            "gegenspieler": {k: short(v, 250) for k, v in villain.items()},
+            "gegenspieler": {k: v if isinstance(v, list) else short(v, 250) for k, v in villain.items()},
             "fraktionen": [{"name": short(f["name"], 40), "beschreibung": short(f["beschreibung"], 200), "ruf": "neutral"}
                            for f in [*[f for f in data["fraktionen"] if f["name"]], *demo["fraktionen"]][:2]],
             "wendepunkte": [{"id": f"w{i + 1}", "titel": short(p["titel"], 60), "text": short(p["text"], 300), "status": "offen"}
@@ -496,13 +500,16 @@ Prüfe streng: Passt die Figur zu den bekannten Fakten, ist sie wirklich jemand 
 
 
 def find_speaker(text, names):
-    """Return (found, figure ID). The narrator has no ID."""
+    """Return (found, figure ID). The narrator has no ID. The ID of an unknown speaker is @ and the name."""
     name = text.strip(" *[]_").lower()
     if name in ("erzähler", "erzählerin", "erzaehler", "spielleiter"):
         return True, None
     for full, figure_id in names.items():
         if name in (full, figure_id) or (len(name) > 2 and name in full.split()):
             return True, figure_id
+    name = text.strip(" *[]_")
+    if name == name.upper() and len(name.split()) < 5 and re.fullmatch(r"[A-ZÄÖÜ][A-ZÄÖÜß'’ .\-]{2,40}\d?", name):
+        return True, "@" + name.title()
     return False, None
 
 

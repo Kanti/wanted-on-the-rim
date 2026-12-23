@@ -230,18 +230,29 @@ class Game:
 
     def say(self, speaker, text, kind="erzaehlung"):
         figure = self.figure(speaker) if speaker else None
-        voice = figure["stimme"] if figure else library.NARRATOR
-        line = Line(speaker, figure["name"] if figure else None, text, voice, kind)
+        name = figure["name"] if figure else speaker[1:] if speaker and speaker.startswith("@") else None
+        voice = figure["stimme"] if figure else self.far_voice(name) if name else library.NARRATOR
+        line = Line(speaker, name, text, voice, kind)
         if self.c["pause"] and kind != "pause":
             line.done.set()
             return line
         return self.stage.say(line)
 
+    def far_voice(self, name):
+        """Return the voice of a person that is not in the room, for example on the radio."""
+        voices = self.c.setdefault("funkstimmen", {})
+        if name.lower() not in voices:
+            villain = self.c.get("gegenspieler") or {}
+            known = villain.get("stimme") if name.lower() in str(villain.get("name")).lower() else None
+            taken = [f["stimme"] for f in self.c["figuren"].values()] + list(voices.values())
+            voices[name.lower()] = library.pick_voice(known, taken, self.rng)
+        return voices[name.lower()]
+
     async def tell(self, stream, log_it=True, kind="erzaehlung"):
         """Speak a narration while the rest is still in work. Return the full text."""
         parts = []
         async for speaker, sentence in stream:
-            name = self.figure(speaker)["name"] if speaker else None
+            name = speaker[1:] if speaker and speaker.startswith("@") else self.figure(speaker)["name"] if speaker else None
             parts.append(f"{name}: „{sentence}“" if name else sentence)
             self.say(speaker, sentence, kind)
         text = " ".join(parts)
@@ -273,7 +284,8 @@ class Game:
         figure = {
             "id": f"{kind[0]}{number}", "nr": number, "art": kind, "name": data["name"], "konzept": data["konzept"],
             "eigenschaften": data.get("eigenschaften", []), "ausruestung": data.get("ausruestung", {}),
-            "aussehen": data["aussehen"], "stimme": library.pick_voice(data.get("stimme"), taken, self.rng),
+            "aussehen": data["aussehen"],
+            "stimme": self.c.get("funkstimmen", {}).get(data["name"].lower()) or library.pick_voice(data.get("stimme"), taken, self.rng),
             "beschreibung": data.get("beschreibung", ""), "aufhaenger": [], "erinnerungen": [], "wunden": 0, "tot": False,
             "anwesend": True, "zone": None, "platz": None, **extra,
         }

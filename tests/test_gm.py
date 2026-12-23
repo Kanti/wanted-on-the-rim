@@ -22,6 +22,12 @@ def test_speakers_and_sentences():
                                      (None, "Eins ist klar: Ihr seid entdeckt.")]
 
 
+def test_speaker_on_the_radio():
+    text = "SELMA VANTORRE: Lieber Bax, ergib dich.\nERZÄHLER: Dann rauscht es nur noch."
+    for size in (1, 3, 500):
+        assert split(text, size) == [("@Selma Vantorre", "Lieber Bax, ergib dich."), (None, "Dann rauscht es nur noch.")]
+
+
 def test_text_without_speaker_and_with_markup():
     assert split("Eins ist klar: Es knallt. **Kesh:** „Ergebt euch.“") [0] == (None, "Eins ist klar: Es knallt.")
     assert split("**Kesh:** Ergebt euch.\n\nIhr lacht.") == [("n2", "Ergebt euch."), ("n2", "Ihr lacht.")]
