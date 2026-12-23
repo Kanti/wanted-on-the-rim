@@ -505,7 +505,12 @@ def find_speaker(text, names):
     if name in ("erzähler", "erzählerin", "erzaehler", "spielleiter"):
         return True, None
     for full, figure_id in names.items():
-        if name in (full, figure_id) or (len(name) > 2 and name in full.split()):
+        if name in (full, figure_id):
+            return True, figure_id
+    # The game master can omit a title or add one: "NADKA BRELL" is "Vollstreckerin Nadka Brell".
+    words, loud = set(name.split()), text == text.upper() and "und" not in name.split()
+    for full, figure_id in names.items():
+        if len(name) > 2 and (words <= set(full.split()) or loud and set(full.split()) < words):
             return True, figure_id
     name = text.strip(" *[]_")
     if name == name.upper() and len(name.split()) < 5 and re.fullmatch(r"[A-ZÄÖÜ][A-ZÄÖÜß'’ .\-]{2,40}\d?", name):

@@ -43,3 +43,13 @@ def test_first_field_of_incomplete_json():
 def test_confirmation_is_no_question():
     assert gm.statement("Du schleichst zur Theke?") == "Du schleichst zur Theke."
     assert gm.statement("Du rennst los!") == "Du rennst los!"
+
+
+def test_speaker_with_a_part_of_the_name():
+    names = {"vollstreckerin nadka brell": "n1", "wache 1": "n2", "wache 2": "n3", "kess varn": "s1", "bax": "s2"}
+    for text, figure in {"NADKA BRELL": "n1", "Brell": "n1", "VOLLSTRECKERIN NADKA BRELL": "n1", "WACHE 2": "n3", "KAPITÄNIN KESS VARN": "s1", "**Bax**": "s2"}.items():
+        assert gm.find_speaker(text, names) == (True, figure), text
+    # These are other people or no names.
+    assert gm.find_speaker("SELMA VANTORRE", names) == (True, "@Selma Vantorre")
+    assert gm.find_speaker("BAX UND KESS VARN", names)[1] not in ("s1", "s2")
+    assert gm.find_speaker("Auf dem Schild über Bax steht", names) == (False, None)
