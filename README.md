@@ -11,7 +11,7 @@ Dies ist eine erste Version zum Ausprobieren.
 
 ## Installation
 
-Voraussetzungen: ein Linux-Server mit Docker, etwa 6 GB freiem Arbeitsspeicher und 5 GB freiem Speicherplatz, dazu ein [nginx-proxy](https://github.com/nginx-proxy/nginx-proxy) mit acme-companion und eine Domain. **Ohne HTTPS geben Handys das Mikrofon nicht frei**, dann bleibt nur Tippen.
+Voraussetzungen: ein Linux-Server mit Docker, etwa 3 GB freiem Arbeitsspeicher und 5 GB freiem Speicherplatz, dazu ein [nginx-proxy](https://github.com/nginx-proxy/nginx-proxy) mit acme-companion und eine Domain. **Ohne HTTPS geben Handys das Mikrofon nicht frei**, dann bleibt nur Tippen.
 
 1. Dateien holen:
 

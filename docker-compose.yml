@@ -21,7 +21,7 @@ services:
     networks:
       - default
       - proxy
-    mem_limit: 6g
+    mem_limit: 4g
 
   # Optional: a language model on this server. Start it with: docker compose --profile lokal up -d
   llm:
