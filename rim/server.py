@@ -29,6 +29,8 @@ HEADERS = {
     "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
 }
 IDLE_TIME = 600
+# If the server is full, it closes a campaign that nobody used for this time.
+GRACE_TIME = 10
 
 
 def fail(status, text):
@@ -107,12 +109,28 @@ class Server:
         """Close the campaigns that nobody plays."""
         while True:
             await asyncio.sleep(30)
-            for cid, game in list(self.games.items()):
-                if game.stage.tv or any(game.stage.phones.values()) or game.busy:
-                    self.left.pop(cid, None)
-                elif time.monotonic() - self.left.setdefault(cid, time.monotonic()) > IDLE_TIME:
-                    del self.games[cid], self.left[cid]
-                    await game.close()
+            for cid, game in self.games.items():
+                if self._in_use(game):
+                    self.left[cid] = time.monotonic()
+            while self._close_oldest(IDLE_TIME):
+                pass
+
+    @staticmethod
+    def _in_use(game):
+        return bool(game.stage.tv or any(game.stage.phones.values()) or game.busy)
+
+    def _close_oldest(self, unused_time):
+        """Close the campaign that nobody used for the longest time. The database keeps the campaign."""
+        unused = [cid for cid, game in self.games.items() if not self._in_use(game)]
+        cid = min(unused, key=self.left.get, default=None)
+        if cid is None or time.monotonic() - self.left[cid] <= unused_time:
+            return False
+        self.games.pop(cid).stop()
+        del self.left[cid]
+        return True
+
+    def _is_full(self):
+        return len(self.games) >= config.MAX_GAMES and not self._close_oldest(GRACE_TIME)
 
     # Access
 
@@ -121,9 +139,10 @@ class Server:
             return None
         game = self.games.get(campaign["id"])
         if not game:
-            if len(self.games) >= config.MAX_GAMES:
+            if self._is_full():
                 raise web.HTTPServiceUnavailable(text="Der Server spielt schon genug Kampagnen. Bitte versuche es später.")
             game = self.games[campaign["id"]] = Game(campaign, self.store, self.gm, self.speech, speed=self.speed, objection=self.objection)
+            self.left[campaign["id"]] = time.monotonic()
         return game
 
     @staticmethod
@@ -160,7 +179,7 @@ class Server:
         if config.PASSWORD and not hmac.compare_digest(str(data.get("passwort", "")).encode(), config.PASSWORD.encode()):
             await asyncio.sleep(1)  # Slow down people that guess passwords.
             return fail(403, "Das Passwort stimmt nicht.")
-        if len(self.games) >= config.MAX_GAMES:
+        if self._is_full():
             return fail(503, "Der Server spielt schon genug Kampagnen. Bitte versuche es später.")
         game = self._open(self.store.create())
         return web.json_response({"token": game.c["token"]})
@@ -180,6 +199,7 @@ class Server:
     async def delete(self, request):
         c = self.store.load(token=str((await request.json())["token"]))
         if c:
+            self.left.pop(c["id"], None)
             game = self.games.pop(c["id"], None)
             if game:
                 await game.close()

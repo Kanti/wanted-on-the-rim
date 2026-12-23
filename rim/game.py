@@ -151,6 +151,9 @@ class Game:
             c["pause"] = True
 
     async def close(self):
+        self.stop()
+
+    def stop(self):
         for task in [*self.tasks, *self._background, self.stage.task]:
             task.cancel()
         self.store.save(self.c)

@@ -114,6 +114,25 @@ def test_campaign_survives_a_restart(tmp_path):
     run(tmp_path, second)
 
 
+def test_a_full_server_closes_a_campaign_that_nobody_plays(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MAX_GAMES", 2)
+
+    async def scenario(client, server):
+        first, second = [(await post(client, "/api/campaigns", {}))["token"] for _ in range(2)]
+        # New campaigns get some time to connect.
+        await post(client, "/api/campaigns", {}, status=503)
+        tv = await client.get("/api/tv/events", headers={"Authorization": f"Bearer {first}"})
+        await next_state(tv)
+        server.left = {cid: time - 60 for cid, time in server.left.items()}
+        third = (await post(client, "/api/campaigns", {}))["token"]
+        assert {g.c["token"] for g in server.games.values()} == {first, third}
+        # The database keeps the closed campaign.
+        assert len(await post(client, "/api/campaigns/list", {"tokens": [first, second, third]})) == 3
+        await post(client, "/api/campaigns", {}, status=503)
+        tv.close()
+    run(tmp_path, scenario)
+
+
 def test_audio_conversion():
     import numpy as np
     wave = np.sin(np.arange(44100) / 20).astype(np.float32)
