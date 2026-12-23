@@ -26,6 +26,10 @@ VERBS = {
 }
 
 
+TRICKS = ["Findet immer einen Fluchtweg", "Erkennt Lügen am Augenzucken", "Kennt die Schleichwege des Rands", "Hört, wenn jemand eine Waffe zieht",
+          "Kann mit jedem Tier umgehen", "Merkt sich jedes Gesicht", "Repariert mit Klebeband fast alles", "Bringt müde Leute zum Lachen"]
+
+
 class Demo:
     def __init__(self, rng):
         self.rng = rng
@@ -187,9 +191,11 @@ class Demo:
         result = []
         for f in crew:
             strong = [t for t in f["eigenschaften"] if t["typ"] != "schwaeche"]
+            known = {t["text"] for t in f["eigenschaften"]}
+            new = [t for t in TRICKS if t not in known] or TRICKS
             result.append({"figur": f["id"], "vorschlaege": [
                 {"typ": "staerken", "eigenschaft": strong[0]["id"], "text": f"Noch besser: {strong[0]['text']}"},
-                {"typ": "neu", "eigenschaft": "", "text": self.rng.choice(["Findet immer einen Fluchtweg", "Erkennt Lügen am Augenzucken", "Kennt die Schleichwege des Rands"])},
+                {"typ": "neu", "eigenschaft": "", "text": self.rng.choice(new)},
                 {"typ": "staerken", "eigenschaft": strong[1]["id"], "text": f"Noch besser: {strong[1]['text']}"}]})
         return {"figuren": result}
 
