@@ -181,6 +181,7 @@ export class Scene {
     this.renderer.toneMapping = T.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.15; this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(36, 16 / 9, .1, 200); this.look = new T.Vector3(6, 1, 3); this.focus = 0;
     this.composer = new T.EffectComposer(this.renderer); this.composer.addPass(new T.RenderPass(this.scene, this.camera)); this.bloom = new T.UnrealBloomPass(new T.Vector2(640, 360), .55, .6, .82); this.composer.addPass(this.bloom); this.composer.addPass(new T.OutputPass());
+    this.flashes = [1, 2, 3].map(() => { const light = new T.PointLight("#ffffff", 0, 5, 1.5); this.scene.add(light); return light; });
     this.last = performance.now(); this.time = 0;
     addEventListener("resize", () => this.resize()); this.resize();
     const loop = () => { requestAnimationFrame(loop); this.frame(); }; loop();
@@ -287,19 +288,30 @@ export class Scene {
     this.shot(kind, color, start, goal, () => this.hit(goal, to, treffer, color)); return kind;
   }
 
+  /** Lend a light to an effect. The number of lights in the scene stays the same, because a new light makes the browser build all materials again. */
+  flash(color, power, reach) {
+    const light = this.flashes.find((l) => !l.intensity); if (!light) return null;
+    light.color.set(color); light.intensity = power; light.distance = reach; return light;
+  }
+
+  /** Add an object that moves for some time and then goes away. */
+  effect(object, life, step, end, light) {
+    this.scene.add(object); light?.position.copy(object.position);
+    this.effects.push({ t: 0, life, step: (p) => { step(p, object); light?.position.copy(object.position); }, end: () => { this.scene.remove(object); object.geometry.dispose(); if (light) light.intensity = 0; end?.(); } });
+  }
+
   /** Show one shot. `done` runs when the shot arrives. */
   shot(kind, color, start, goal, done) {
     const glow = (more = {}) => new T.MeshBasicMaterial({ color, toneMapped: false, transparent: true, depthWrite: false, ...more }), way = goal.clone().sub(start), turn = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), way.clone().normalize());
     const fly = (object, life, step, end = done, light = true) => {
-      object.position.copy(start); if (light) object.add(new T.PointLight(color, 14, 5, 1.5)); this.scene.add(object);
-      this.effects.push({ t: 0, life, step: (p) => step(p, object), end: () => { this.scene.remove(object); end?.(); } });
+      object.position.copy(start); this.effect(object, life, step, end, light ? this.flash(color, 7, 5) : null);
     }, along = (p, o) => o.position.lerpVectors(start, goal, p);
     const rod = (r, l) => { const m = mesh(new T.CylinderGeometry(r, r, l, 8), glow(), 0, 0, 0, false); m.quaternion.copy(turn); return m; };
-    const line = (points, life) => { const g = new T.BufferGeometry().setFromPoints(points.map((p) => p.clone().sub(start))); fly(new T.Line(g, new T.LineBasicMaterial({ color, toneMapped: false, transparent: true })), life, (p, o) => { o.material.opacity = 1 - p; }, null); };
+    const line = (points, life, lit = false) => { const g = new T.BufferGeometry().setFromPoints(points.map((p) => p.clone().sub(start))); fly(new T.Line(g, new T.LineBasicMaterial({ color, toneMapped: false, transparent: true })), life, (p, o) => { o.material.opacity = 1 - p; }, null, lit); };
     if (kind === "strahl") { const beam = rod(.03, way.length()); fly(beam, .3, (p, o) => { o.position.copy(start).addScaledVector(way, .5); o.material.opacity = 1 - p * p; }); }
     else if (kind === "pfeil") fly(rod(.022, .9), .26, along);
     else if (kind === "leine") fly(rod(.03, .6), .24, (p, o) => { along(p, o); line([start, o.position], .09); });
-    else if (kind === "blitz") for (let i = 0; i < 3; i++) setTimeout(() => line([...Array(9)].map((_, k) => start.clone().addScaledVector(way, k / 8).add(new T.Vector3(0, k % 8 ? Math.random() * .4 - .2 : 0, k % 8 ? Math.random() * .3 - .15 : 0))), .16), i * 70), i === 2 && setTimeout(done, 200);
+    else if (kind === "blitz") for (let i = 0; i < 3; i++) setTimeout(() => line([...Array(9)].map((_, k) => start.clone().addScaledVector(way, k / 8).add(new T.Vector3(0, k % 8 ? Math.random() * .4 - .2 : 0, k % 8 ? Math.random() * .3 - .15 : 0))), .16, !i), i * 70), i === 2 && setTimeout(done, 200);
     else if (kind === "kugel") fly(mesh(new T.SphereGeometry(.17, 16, 12), glow(), 0, 0, 0, false), .38, (p, o) => { along(p, o); o.scale.setScalar(1 + Math.sin(p * 30) * .2); });
     else if (kind === "bogen") fly(mesh(new T.SphereGeometry(.1, 12, 8), glow(), 0, 0, 0, false), .55, (p, o) => { along(p, o); o.position.y += Math.sin(p * Math.PI) * 1.3; }, () => { this.blast(goal, color); done(); });
     else if (kind === "netz") fly(mesh(new T.PlaneGeometry(1, 1, 5, 5), glow({ wireframe: true, side: T.DoubleSide }), 0, 0, 0, false), .4, (p, o) => { along(p, o); o.scale.setScalar(.2 + p * 1.3); o.rotation.z = p * 2; });
@@ -310,15 +322,15 @@ export class Scene {
   }
 
   blast(point, color) {
-    const ball = mesh(new T.SphereGeometry(.5, 20, 14), new T.MeshBasicMaterial({ color, toneMapped: false, transparent: true, depthWrite: false }), point.x, point.y, point.z, false); ball.add(new T.PointLight(color, 60, 9, 1.4)); this.scene.add(ball);
-    this.effects.push({ t: 0, life: .4, step: (p) => { ball.scale.setScalar(.3 + p * 2.2); ball.material.opacity = .8 * (1 - p); }, end: () => this.scene.remove(ball) }); this.shake = .8;
+    const ball = mesh(new T.SphereGeometry(.5, 20, 14), new T.MeshBasicMaterial({ color, toneMapped: false, transparent: true, depthWrite: false }), point.x, point.y, point.z, false);
+    this.effect(ball, .4, (p) => { ball.scale.setScalar(.3 + p * 2.2); ball.material.opacity = .8 * (1 - p); }, null, this.flash(color, 32, 9)); this.shake = .8;
   }
 
   hit(point, figure, treffer, color = "#ffd27a") {
     if (treffer && figure) figure.hurt = 1; this.shake = Math.max(this.shake, treffer ? .5 : .15);
     const n = treffer ? 26 : 12, dirs = [...Array(n)].map(() => new T.Vector3(Math.random() - .5, Math.random() * .9, Math.random() - .3).multiplyScalar(treffer ? 3 : 1.8)), geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(new Float32Array(n * 3), 3));
-    const sparks = new T.Points(geo, new T.PointsMaterial({ color, size: .09, transparent: true, depthWrite: false, toneMapped: false })); sparks.position.copy(point); this.scene.add(sparks);
-    this.effects.push({ t: 0, life: .6, step: (p) => { const a = geo.attributes.position; dirs.forEach((v, i) => a.setXYZ(i, v.x * p, v.y * p - p * p * 1.2, v.z * p)); a.needsUpdate = true; sparks.material.opacity = 1 - p; }, end: () => this.scene.remove(sparks) });
+    const sparks = new T.Points(geo, new T.PointsMaterial({ color, size: .09, transparent: true, depthWrite: false, toneMapped: false })); sparks.position.copy(point);
+    this.effect(sparks, .6, (p) => { const a = geo.attributes.position; dirs.forEach((v, i) => a.setXYZ(i, v.x * p, v.y * p - p * p * 1.2, v.z * p)); a.needsUpdate = true; sparks.material.opacity = 1 - p; });
   }
 
   place(tag, point, dy = 0) {
@@ -351,7 +363,9 @@ export class Scene {
     this.dust.rotation.y = Math.sin(this.time * .05) * .02; this.dust.position.y = Math.sin(this.time * .2) * .15;
     if (this.weather) { const [, , , down, side] = WEATHER[this.room.wetter], q = this.weather.geometry.attributes.position, w = this.room.breite; for (let i = 0; i < q.count; i++) { let x = q.getX(i) + (side + Math.sin(this.time + i) * .3) * dt, y = q.getY(i) - down * dt * (.7 + (i % 7) * .1); if (y < 0) y += 6; if (y > 6) y -= 6; if (x > w + 2) x -= w + 4; q.setXYZ(i, x, y, q.getZ(i)); } q.needsUpdate = true; }
     this.world.traverse((o) => { if (o.name === "spin") o.rotation.y += dt * .6; if (o.name === "flamme") o.scale.y = 1 + Math.sin(this.time * 11 + o.position.x * 40) * .18; if (o.userData.float) o.position.y = Math.sin(this.time * 1.4) * .05 + .05; });
-    this.effects = this.effects.filter((e) => { e.t += dt; e.step(Math.min(1, e.t / e.life)); if (e.t >= e.life) { e.end(); return false; } return true; });
+    // An effect can start other effects. Because of this, the list must be new before the loop starts.
+    const running = this.effects; this.effects = [];
+    for (const e of running) { e.t += dt; e.step(Math.min(1, e.t / e.life)); if (e.t >= e.life) e.end(); else this.effects.push(e); }
     if (this.quality > 0) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }
 }
