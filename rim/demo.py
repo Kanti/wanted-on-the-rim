@@ -181,7 +181,7 @@ class Demo:
     def aftermath(self, c):
         open_points = [p for p in c["wendepunkte"] if p["status"] == "offen"]
         done = c.get("aktionen_in_szene", 0) >= 8
-        return {"wendepunkt": "erreicht" if done and open_points else "offen", "neuer_plan": "", "erinnerungen": [], "ruf": [], "szene_fertig": done}
+        return {"wendepunkt": "erreicht" if done and open_points else "offen", "neuer_plan": "", "erinnerungen": [], "ruf": [], "szene": "fertig" if done else "weiter"}
 
     def upgrades(self, crew):
         result = []

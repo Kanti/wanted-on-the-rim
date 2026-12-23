@@ -100,7 +100,8 @@ async def play(tmp_path, brain, players, seed, steps=150):
         assert not game.notice, "a job failed"
         check(game)
         seen.add("kampf" if game.c["kampf"] else "ruhe")
-        if step == 20:
+        assert game.c["phase"] in ("spiel", "ende")
+        if step == 20 and game.c["phase"] == "spiel":
             await game.pause()
             await game.idle()
             assert game.hear(token, "Ich schieße") == "Das Spiel ist pausiert."

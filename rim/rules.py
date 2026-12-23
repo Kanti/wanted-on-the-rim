@@ -126,6 +126,11 @@ def enemy_pool(enemy, target, in_cover):
     return {"gut": good, "gold": 1 if level > 2 else 0, "bedrohung": threat, "elite": 0, "gruende": reasons}
 
 
+def scene_length(c):
+    """Return the number of actions after which a scene must come to its end."""
+    return 5 + 2 * sum(f["art"] == "spieler" and f["anwesend"] and not f["tot"] for f in c["figuren"].values())
+
+
 def max_wounds(figure):
     """Return the number of wounds that take a figure out of the fight."""
     if figure["art"] == "npc":

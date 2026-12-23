@@ -462,10 +462,12 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             hint += f" Die Bedrohung ist jetzt eingetreten: {c['bedrohung']['name']}. Das prägt diese Szene."
         if c["vorraete"]["treibstoff"] <= 0:
             hint += " Der Frachter hat keinen Treibstoff mehr, deshalb kann die Crew nicht weit weg. Hier lässt sich Treibstoff beschaffen."
+        if c.get("aktionen_seit_wendepunkt", 0) >= rules.scene_length(c) * 0.7 and any(p["status"] == "offen" for p in c["wendepunkte"]):
+            hint += " Der nächste Wendepunkt passiert in dieser Szene. Baue sie genau dafür."
         budget = self._budget()
         spec = await (plan or self.gm.scene(c, hint, budget))
         c["szene"] += 1
-        c["aktionen_in_szene"] = 0
+        c["aktionen_in_szene"] = c["alarm_seit"] = 0
         if spec.get("reise") and c["szene"] > 1 and c["vorraete"]["treibstoff"] > 0:
             c["vorraete"]["treibstoff"] -= 1
         known = next((r for r in c["raeume"].values() if r["name"].lower() == str(spec.get("name")).lower()), None)
@@ -634,7 +636,10 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         action = await self._agree(figure, text)
         if not action:
             return
-        self.c["aktionen_in_szene"] = self.c.get("aktionen_in_szene", 0) + 1
+        for counter in ("aktionen_in_szene", "aktionen_seit_wendepunkt"):
+            self.c[counter] = self.c.get(counter, 0) + 1
+        if self.room["alarm"] and not self.c["kampf"] and self.c["aktionen_in_szene"] > self.c.get("alarm_seit", 0) + 3:
+            self.room["alarm"] = False
         figure["zuletzt"] = self.c["aktion_nr"] = self.c.get("aktion_nr", 0) + 1
         self.busy = "Der Spielleiter erzählt"
         kind = action["art"]
@@ -877,7 +882,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         if kind == "alarm":
             if self.room["alarm"]:
                 return ["Der Alarm heult weiter."]
-            self.room["alarm"] = True
+            self.room["alarm"], self.c["alarm_seit"] = True, self.c.get("aktionen_in_szene", 0)
             for guard in present(self.c, "npc"):
                 if guard["haltung"] == "misstrauisch":
                     guard["haltung"] = "feindlich"
@@ -1202,11 +1207,14 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         points = [p for p in c["wendepunkte"] if p["status"] == "offen"]
         if data.get("neuer_plan") and points:
             points[0]["text"] = short(data["neuer_plan"], 300)
-        c["szene_fertig"] = c.get("szene_fertig") or bool(data.get("szene_fertig"))
-        if c["kampf"] or not points or data.get("wendepunkt") not in ("erreicht", "verworfen"):
+        if c["kampf"]:
+            return
+        if not points or data.get("wendepunkt") not in ("erreicht", "verworfen"):
+            await self._pace(data.get("szene"), points)
             return
         point = points[0]
         point["status"] = data["wendepunkt"]
+        c["zuspitzung"] = 0
         if point["status"] == "verworfen":
             c["bedrohung"]["stand"] = min(c["bedrohung"]["segmente"], c["bedrohung"]["stand"] + 1)
             self.note(f"Der Plan hat sich geändert: {point['titel']} findet nicht mehr statt.", known=False)
@@ -1214,11 +1222,31 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                 # The final always happens.
                 point.update(status="offen", text=short(f"Das Finale kommt anders als geplant: {point['text']}", 300))
             return
+        c["aktionen_seit_wendepunkt"] = 0
         self.note(f"Wendepunkt erreicht: {point['titel']}.")
         if len(points) == 1:
             await self._finale()
             return
         await self._level_up(point)
+
+    async def _pace(self, state, points):
+        """Make sure that the story moves on when a scene has no open question."""
+        c, length = self.c, rules.scene_length(self.c)
+        since = c.get("aktionen_seit_wendepunkt", 0)
+        if state == "aufbruch" or (state == "fertig" and c["szene_fertig"] and c["aktionen_in_szene"] >= c["szene_fertig"] + length // 2):
+            await self._new_scene("An diesem Ort ist alles entschieden und die Crew bricht auf. Greife auf, wohin sie will.")
+        elif state == "fertig" and not c["szene_fertig"]:
+            c["szene_fertig"] = max(1, c["aktionen_in_szene"])
+            self.push()
+            await self.tell(self.gm.moment(c, "Hier ist alles Wichtige entschieden. Zeige in ein bis zwei kurzen Sätzen, was die Crew jetzt weiterzieht, "
+                                           "und lass offen, ob sie noch etwas erledigen will.", "Hier ist alles gesagt. Der Frachter wartet.", max_tokens=150))
+            await self.stage.silence()
+        elif state == "weiter" and points and since >= length * 1.5 and not c.get("zuspitzung"):
+            c["zuspitzung"] = since
+            await self.tell(self.gm.moment(c, f"Der Wendepunkt bricht jetzt über die Crew herein: {points[0]['titel']}: {points[0]['text']} Erzähle in drei kurzen Sätzen, "
+                                           "wie er genau hier beginnt, und ende mit etwas, das sofort eine Reaktion verlangt.",
+                                           f"Und dann passiert es: {points[0]['titel']}."))
+            await self.stage.silence()
 
     async def _level_up(self, point):
         c = self.c

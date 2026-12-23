@@ -32,3 +32,8 @@ def test_first_field_of_incomplete_json():
     assert gm.first_field(text, "bestaetigung") == 'Du schießt "cool" auf ihn.'
     assert gm.first_field(text, "art") is None
     assert gm.parse_json('Hier:\n```json\n{"a": 1}\n```') == {"a": 1}
+
+
+def test_confirmation_is_no_question():
+    assert gm.statement("Du schleichst zur Theke?") == "Du schleichst zur Theke."
+    assert gm.statement("Du rennst los!") == "Du rennst los!"

@@ -20,6 +20,7 @@ So arbeitest du:
 - Nenne nie Regeln, Würfel, Zahlenwerte, IDs oder das Wort Engine.
 - Verrate nichts, was als GEHEIM markiert ist. Bei Gefahr warnst du nur allgemein.
 - Lege den Figuren der Spieler keine Worte, Gefühle oder Entscheidungen in den Mund.
+- Treibe die Geschichte voran. Wiederhole nicht, was schon erzählt ist, und erwähne Dauerzustände wie einen Alarm höchstens einmal. Ist ein Streit geklärt, will jede Figur zum nächsten Schritt.
 - Dein Text wird vorgelesen: kurze, gut sprechbare Sätze, bildhaft, ohne Klammern, Aufzählungen, Emojis oder Formatierung.
 
 Wenn du erzählst, schreibst du jede Passage in eine eigene Zeile mit dem Sprecher davor:
@@ -67,6 +68,11 @@ INTERPRET = obj(
     angriff=BOOL, ziel=STR, eigenschaft=STR, gegenstand=STR, lage=enum(*rules.DIFFICULTY), guenstig=STR, wichtig=BOOL,
     aufwand=enum("haupt", "neben"), zone=STR, grund=STR,
     folgen=obj(erfolg=arr(EFFECT, 2), fehlschlag=arr(EFFECT, 2), vorteil=arr(EFFECT, 1), bedrohung=arr(EFFECT, 1)))
+
+
+def statement(sentence):
+    """A confirmation is not a question, because nobody must answer it."""
+    return re.sub(r"\?+$", ".", sentence)
 
 
 def parse_json(text):
@@ -158,6 +164,10 @@ def scene_text(c, secret=True):
     lines.append("Crew im Raum: " + "; ".join(crew) + ".")
     if c.get("kampf"):
         lines.append(f"Es läuft ein Kampf, Runde {c['kampf']['runde']}.")
+    elif c.get("szene_fertig"):
+        lines.append("Hier ist alles Wichtige entschieden. Lenke die Crew zum Aufbruch.")
+    elif secret and c.get("aktionen_in_szene", 0) >= rules.scene_length(c):
+        lines.append("Diese Szene dauert schon lange. Führe sie jetzt zu einer Entscheidung.")
     return "\n".join(lines)
 
 
@@ -328,8 +338,8 @@ Erzähle den Beginn dieser Szene in drei bis fünf kurzen Sätzen: was die Crew 
 [{figure['id']}] {figure['name']} sagt: „{text}“{fix}
 
 Deute den Satz als Antrag an die Engine.
-- bestaetigung: ein kurzer Satz in Du-Form an {figure['name']}, höchstens 15 Wörter, der genau diese Aktion wiederholt und Ziel oder Ort mit Namen nennt. Bei brenzligen Dingen darf ein allgemeiner Warnton mitschwingen. Verrate keine Folgen.
-- art: probe, wenn etwas schiefgehen kann. ohne_probe für alles Einfache. suche für das Durchsuchen von Einrichtung oder Raum. gespraech, wenn {figure['name']} normal mit jemandem redet, ohne ihn überzeugen, täuschen oder einschüchtern zu wollen. frage für eine Frage an den Spielleiter. ortswechsel, wenn die Crew den Ort verlassen will. unmoeglich, wenn es in dieser Welt oder Lage nicht geht. unklar nur, wenn wirklich offen ist, wer oder was gemeint ist. {'absprache, wenn der Satz an die anderen Spieler am Tisch geht und keine Aktion ist.' if open_mic else 'absprache kommt hier nicht vor.'}
+- bestaetigung: ein kurzer Satz in Du-Form an {figure['name']}, höchstens 15 Wörter, der genau diese Aktion wiederholt und Ziel oder Ort mit Namen nennt. Bei brenzligen Dingen darf ein allgemeiner Warnton mitschwingen. Kein Fragesatz. Verrate keine Folgen.
+- art: probe, wenn etwas schiefgehen kann. ohne_probe für alles Einfache. suche für das Durchsuchen von Einrichtung oder Raum. gespraech, wenn {figure['name']} normal mit jemandem redet, ohne ihn überzeugen, täuschen oder einschüchtern zu wollen. frage für eine Frage an den Spielleiter. ortswechsel, wenn die Crew den Ort verlassen oder losfliegen will. unmoeglich, wenn es in dieser Welt oder Lage nicht geht. unklar nur, wenn wirklich offen ist, wer oder was gemeint ist. {'absprache, wenn der Satz an die anderen Spieler am Tisch geht und keine Aktion ist.' if open_mic else 'absprache kommt hier nicht vor.'}
 - angriff: wahr, wenn {figure['name']} jemanden verletzen oder ausschalten will.
 - ziel: genau eine ID einer Figur oder Einrichtung aus der Szene, sonst leer.
 - eigenschaft: höchstens eine ID von {figure['name']}, die wirklich passt, auch die Schwäche, wenn sie stört. Sonst leer.
@@ -347,7 +357,7 @@ Deute den Satz als Antrag an die Engine.
                 sentence = first_field(partial, "bestaetigung")
                 if sentence:
                     said.append(sentence)
-                    on_confirmation(first_field(partial, "art"), short(sentence, 200))
+                    on_confirmation(first_field(partial, "art"), statement(short(sentence, 200)))
 
         data = await self._try(self._json(prompt, INTERPRET, max_tokens=700, on_text=watch),
                                lambda: self.demo.interpret(c, figure, text))
@@ -357,7 +367,7 @@ Deute den Satz als Antrag an die Engine.
         room = c["raeume"][c["raum"]]
         ids = {f["id"] for f in present(c)} | {b["id"] for b in room["bloecke"]} | {z["id"] for z in room["zonen"]}
         clean = lambda key: str(d.get(key) or "").strip().strip("[]")
-        action = {"satz": text, "bestaetigung": short(d.get("bestaetigung") or f"Verstanden: {text}", 200),
+        action = {"satz": text, "bestaetigung": statement(short(d.get("bestaetigung") or f"Verstanden: {text}", 200)),
                   "art": d.get("art") if d.get("art") in INTERPRET["properties"]["art"]["enum"] else "ohne_probe",
                   "ziel": clean("ziel") if clean("ziel") in ids else "",
                   "lage": d.get("lage") if d.get("lage") in rules.DIFFICULTY else "schwer",
@@ -417,17 +427,20 @@ Erzähle das in ein bis zwei kurzen Sätzen. Halte dich genau an die Meldung."""
         """Find out what the last actions changed in the story."""
         points = [p for p in c["wendepunkte"] if p["status"] == "offen"]
         people = [f["id"] for f in present(c, "npc")]
+        count, late = c.get("aktionen_in_szene", 0), c.get("aktionen_in_szene", 0) >= rules.scene_length(c)
+        arrived = c.get("zuspitzung") and c.get("aktionen_seit_wendepunkt", 0) >= c["zuspitzung"] + rules.scene_length(c) // 2
         prompt = f"""{context(c, 14)}
 
 Prüfe, was sich durch die letzten Ereignisse geändert hat.
-- wendepunkt: erreicht, wenn „{points[0]['titel'] if points else 'nichts'}“ wirklich passiert ist. verworfen, wenn die Crew ihn endgültig unmöglich gemacht hat. Sonst offen.
+- wendepunkt: erreicht, sobald der Kern von „{points[0]['titel'] if points else 'nichts'}“ passiert und entschieden ist, auch auf einem anderen Weg oder mit einem anderen Ausgang als geplant. verworfen, wenn die Crew ihn endgültig unmöglich gemacht hat. Sonst offen.
 - neuer_plan: nur wenn die Spieler deutlich vom Plan abweichen: ein Satz, wie der nächste Wendepunkt jetzt aussieht. Sonst leer.
 - erinnerungen: höchstens zwei Sätze, die sich anwesende Figuren über die Crew merken. figur ist eine ID.
 - ruf: wie {c['fraktionen'][0]['name']} und {c['fraktionen'][1]['name']} nach großen Taten zur Crew stehen, sonst leer.
-- szene_fertig: wahr, wenn es an diesem Ort nichts Wichtiges mehr zu tun gibt."""
-        schema = obj(wendepunkt=enum("offen", "erreicht", "verworfen"), neuer_plan=STR,
+- szene: weiter, solange der Streit oder die Aufgabe dieser Szene offen ist. fertig, sobald beides entschieden ist, gut oder schlecht, auch wenn man hier noch reden oder suchen könnte. aufbruch, wenn die Crew schon loswill, etwa zum Schiff oder zum nächsten Ort, und nichts sie aufhält.
+Die Szene dauert schon {count} Aktionen.{' Das ist lang genug. Wähle weiter nur, wenn gerade wirklich etwas auf dem Spiel steht.' if late else ''}"""
+        schema = obj(wendepunkt=enum("erreicht") if arrived else enum("offen", "erreicht", "verworfen"), neuer_plan=STR,
                      erinnerungen=arr(obj(figur=enum(*people) if people else STR, text=STR), 2),
-                     ruf=arr(obj(fraktion=STR, ruf=enum("feindlich", "schlecht", "neutral", "gut")), 2), szene_fertig=BOOL)
+                     ruf=arr(obj(fraktion=STR, ruf=enum("feindlich", "schlecht", "neutral", "gut")), 2), szene=enum("weiter", "fertig", "aufbruch"))
         return await self._try(self._json(prompt, schema, max_tokens=400), lambda: self.demo.aftermath(c))
 
     # Progress and death
