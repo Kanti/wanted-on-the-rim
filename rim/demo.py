@@ -85,18 +85,20 @@ class Demo:
         done = c.get("szene", 0)
         place = ["hafenbar", "lagerhalle", "marktplatz", "landebucht", "kontrollraum", "gasse", "versteck"][done % 7]
         role = self.rng.choice(ROLES)
-        people = [{"name": self.name().split()[0], "rolle": role[0], "haltung": role[1], "gefahr": role[2], "ziel": role[4],
+        taken = " ".join(f["name"] for f in c["figuren"].values())
+        free = [n.split()[0] for n in NAMES if n.split()[0] not in taken] or ["Die Fremde"]
+        people = [{"name": self.rng.choice(free), "rolle": role[0], "haltung": role[1], "gefahr": role[2], "ziel": role[4],
                    "geheimnis": role[5], "stimme": role[3], "aussehen": {"art": "droide"} if "droide" in role[3] else {}}]
         if done % 2 == 1 or done == 0:
-            for i in range(min(2, budget)):
+            for i in range(min(3, budget)):
                 thug, voice = self.rng.choice(THUGS)
                 people.append({"name": f"{thug} {i + 1}", "rolle": f"{thug} der Schwarzen Reederei", "haltung": "misstrauisch",
-                               "gefahr": 1, "ziel": "die Crew im Auge behalten", "geheimnis": "", "stimme": voice,
+                               "gefahr": min(2, budget) if i == 0 else 1, "ziel": "die Crew im Auge behalten", "geheimnis": "", "stimme": voice,
                                "aussehen": {"art": "droide", "kleidung": "panzer"} if "droide" in voice else {"kleidung": "uniform"}})
         return {"ort": place, "name": library.PLACES[place]["name"], "groesse": "mittel", "gegenstaende": "viele",
                 "bestimmte_gegenstaende": [{"name": "Versiegelte Frachtpapiere", "sichtbarkeit": "versteckt", "wichtig": True, "platz": ""},
                                            {"name": "Steckbrief der Crew", "sichtbarkeit": "offensichtlich", "wichtig": False, "platz": ""}],
-                "figuren": people, "ziel": "Die Crew sucht die Frachtpapiere, und sie ist nicht allein.", "stimmung": "angespannt"}
+                "figuren": people, "ziel": "Die Crew sucht die Frachtpapiere, und sie ist nicht allein.", "reise": done % 2 == 0 and done > 0}
 
     def opening(self, c):
         room = c["raeume"][c["raum"]]
@@ -128,11 +130,15 @@ class Demo:
                 if entry:
                     answer["folgen"][key] = [dict(zip(("typ", "ziel", "wert"), entry))]
 
-        if kind == "angriff" and people:
+        if "medikit" in words:
+            hurt = max((f for f in c["figuren"].values() if f["art"] != "npc" and f.get("anwesend") and not f.get("tot")),
+                       key=lambda f: (f["name"].lower().split()[0] in words, f.get("wunden", 0)))
+            answer.update(gegenstand="medikit", ziel=hurt["id"], bestaetigung=f"Du versorgst {hurt['name']} mit einem Medikit.")
+        elif kind == "angriff" and people:
             target = target or next((f for f in people if f["haltung"] == "feindlich"), people[-1])
-            answer.update(art="probe", angriff=True, ziel=target["id"], eigenschaft=traits["gross"], gegenstand=gear["waffe"]["id"],
+            answer.update(art="probe", angriff=True, ziel=target["id"], eigenschaft=traits["gross"], gegenstand=(gear["waffe"] or {}).get("id", ""),
                           bestaetigung=f"Du greifst {target['name']} an.")
-            outcome(("schaden", target["id"], "1"), ("stimmung", target["id"], "misstrauisch"))
+            outcome(("schaden", target["id"], "1"), None, self.rng.choice([("alarm", "", ""), ("schaden", figure["id"], "1")]))
         elif kind == "suche":
             block = block or next((b for b in room["bloecke"] if b["behaelter"] and not b["durchsucht"]), None)
             answer.update(art="suche", ziel=block["id"] if block else "", eigenschaft=traits["klein"], lage="leicht", wichtig=False,
@@ -162,7 +168,7 @@ class Demo:
 
     def talk(self, c, figure, action):
         people = {f["id"]: f for f in c["figuren"].values()}
-        if action["art"] == "gespraech" and action["ziel"] in people:
+        if action["art"] == "gespraech" and people.get(action["ziel"], {}).get("art") == "npc":
             other = people[action["ziel"]]
             line = {"feindlich": "Kein Wort mehr, sonst knallt es.", "misstrauisch": "Wer fragt das? Und was springt für mich dabei heraus?",
                     "neutral": "Kommt darauf an, was ihr zahlt.", "freundlich": "Für euch immer. Haltet die Augen offen, hier sind Leute von der Reederei."}

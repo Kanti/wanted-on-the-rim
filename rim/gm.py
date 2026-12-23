@@ -47,7 +47,7 @@ LOOK = obj(**{part: enum(*options) for part, options in library.LOOKS.items()}, 
 ITEM_IDS = {slot: enum(*[i["id"] for i in library.ITEMS[slot]]) for slot in library.SLOTS}
 ADDON = enum("", *library.ADDONS)
 VOICE_TAGS = "maennlich, weiblich, jung, alt, tief, sanft, frech, kalt, bedrohlich, befehlend, freundlich, lebhaft, droide"
-EFFECTS = ("schaden", "position", "information", "stimmung", "gegenstand_bekommen", "gegenstand_verlieren",
+EFFECTS = ("schaden", "heilung", "position", "information", "stimmung", "gegenstand_bekommen", "gegenstand_verlieren",
            "gegenstand_beschaedigen", "alarm", "nichts")
 EFFECT = obj(typ=enum(*EFFECTS), ziel=STR, wert=STR)
 MOODS = ("feindlich", "misstrauisch", "neutral", "freundlich")
@@ -60,10 +60,10 @@ CHARACTER = obj(name=STR, konzept=STR, grosse_staerke=STR, kleine_staerke_1=STR,
 SCENE = obj(ort=enum(*library.PLACES), name=STR, groesse=enum(*rooms.SIZES), gegenstaende=enum(*rooms.AMOUNT),
             bestimmte_gegenstaende=arr(obj(name=STR, sichtbarkeit=enum("offensichtlich", "versteckt"), wichtig=BOOL,
                                            platz=STR), 5),
-            figuren=arr(NPC, 5), ziel=STR, stimmung=STR)
+            figuren=arr(NPC, 5), ziel=STR, reise=BOOL)
 INTERPRET = obj(
+    art=enum("probe", "ohne_probe", "suche", "gespraech", "frage", "ortswechsel", "unmoeglich", "unklar", "absprache"),
     bestaetigung=STR,
-    art=enum("probe", "ohne_probe", "suche", "gespraech", "frage", "ortswechsel", "unmoeglich", "unklar"),
     angriff=BOOL, ziel=STR, eigenschaft=STR, gegenstand=STR, lage=enum(*rules.DIFFICULTY), guenstig=STR, wichtig=BOOL,
     aufwand=enum("haupt", "neben"), zone=STR, grund=STR,
     folgen=obj(erfolg=arr(EFFECT, 2), fehlschlag=arr(EFFECT, 2), vorteil=arr(EFFECT, 1), bedrohung=arr(EFFECT, 1)))
@@ -74,6 +74,22 @@ def parse_json(text):
     if start < 0 or end < start:
         raise ValueError("no JSON object in the answer")
     return json.loads(text[start:end + 1])
+
+
+def conform(value, schema):
+    """Give the answer the form of the schema. Fields that are missing or wrong get an empty value."""
+    if "enum" in schema:
+        return value if value in schema["enum"] else None
+    kind = schema["type"]
+    if kind == "object":
+        value = value if isinstance(value, dict) else {}
+        return {k: conform(value.get(k), v) for k, v in schema["properties"].items()}
+    if kind == "array":
+        items = [conform(v, schema["items"]) for v in value] if isinstance(value, list) else []
+        return [i for i in items if i not in (None, "")][:schema.get("maxItems", 20)]
+    if kind == "boolean":
+        return value is True
+    return "" if value is None or isinstance(value, (dict, list, bool)) else str(value)
 
 
 def first_field(text, name):
@@ -169,7 +185,7 @@ class GameMaster:
                 if on_text:
                     on_text(text)
             try:
-                return parse_json(text)
+                return conform(parse_json(text), schema)
             except ValueError:
                 log.warning("answer %s is not valid JSON: %s", attempt + 1, text[-200:])
         raise BrainError("no valid JSON")
@@ -177,8 +193,8 @@ class GameMaster:
     async def _try(self, task, fallback):
         try:
             return await task
-        except (BrainError, KeyError, TypeError, ValueError, AttributeError) as error:
-            log.warning("demo game master takes over: %r", error)
+        except (BrainError, ValueError) as error:
+            log.info("demo game master takes over: %r", error)
             return fallback()
 
     async def tell(self, c, prompt, fallback, good=True, max_tokens=500):
@@ -192,7 +208,7 @@ class GameMaster:
             if started:
                 return
         except BrainError as error:
-            log.warning("demo game master takes over: %r", error)
+            log.info("demo game master takes over: %r", error)
             if started:
                 return
         for speaker, sentence in fallback():
@@ -262,17 +278,17 @@ Jeder Text hat höchstens zwei Sätze."""
                      bedrohung=obj(name=STR, beschreibung=STR))
         data = await self._try(self._json(prompt, schema, good=True, max_tokens=1600), lambda: self.demo.campaign(c, points))
         demo = self.demo.campaign(c, points)
-        villain = {**demo["gegenspieler"], **(data.get("gegenspieler") or {})}
+        villain = {**demo["gegenspieler"], **{k: v for k, v in (data.get("gegenspieler") or {}).items() if v}}
         plot = [p for p in data.get("wendepunkte") or [] if p.get("titel")][:points]
         plot += demo["wendepunkte"][len(plot):points]
         return {
             "titel": short(data.get("titel") or demo["titel"], 60), "thema": short(data.get("thema") or demo["thema"], 200),
             "gegenspieler": {k: short(v, 250) for k, v in villain.items()},
             "fraktionen": [{"name": short(f["name"], 40), "beschreibung": short(f["beschreibung"], 200), "ruf": "neutral"}
-                           for f in (data.get("fraktionen") or demo["fraktionen"])[:2]],
+                           for f in [*[f for f in data["fraktionen"] if f["name"]], *demo["fraktionen"]][:2]],
             "wendepunkte": [{"id": f"w{i + 1}", "titel": short(p["titel"], 60), "text": short(p["text"], 300), "status": "offen"}
                             for i, p in enumerate(plot)],
-            "bedrohung": {"name": short((data.get("bedrohung") or demo["bedrohung"])["name"], 60), "segmente": 6, "stand": 0},
+            "bedrohung": {"name": short((data.get("bedrohung") or {}).get("name") or demo["bedrohung"]["name"], 60), "segmente": 6, "stand": 0},
         }
 
     async def scene(self, c, hint, budget):
@@ -288,11 +304,10 @@ Plane die nächste Szene. {hint}
 - figuren: 1 bis 4 Figuren, die im Raum sind. Bekannte Figuren: {friends}. Die Summe von gefahr aller feindlichen Figuren ist höchstens {budget}. gefahr 1 ist ein Handlanger, 2 ein Profi, 3 ein Elitegegner.
 - geheimnis: etwas, das die Figur weiß oder verbirgt, passend zum nächsten Wendepunkt.
 - stimme: Schlagworte aus: {VOICE_TAGS}.
-- ziel: was die Crew hier will oder was auf sie zukommt, ein Satz."""
+- ziel: was die Crew hier will oder was auf sie zukommt, ein Satz.
+- reise: wahr, wenn die Crew mit dem Frachter zu diesem Ort fliegt."""
         data = await self._try(self._json(prompt, SCENE, good=True, max_tokens=1600), lambda: self.demo.scene(c, budget))
-        if not isinstance(data.get("figuren"), list):
-            data = self.demo.scene(c, budget)
-        return data
+        return data if data.get("ort") and data.get("name") else self.demo.scene(c, budget)
 
     def opening(self, c, notes, hint):
         prompt = f"""{context(c)}
@@ -304,7 +319,7 @@ Erzähle den Beginn dieser Szene in drei bis fünf kurzen Sätzen: was die Crew 
 
     # Actions
 
-    async def interpret(self, c, figure, text, earlier=None, on_confirmation=None):
+    async def interpret(self, c, figure, text, earlier=None, on_confirmation=None, open_mic=False):
         fix = (f"\nDas ist eine Korrektur. Vorher hatte ich verstanden: „{earlier['bestaetigung']}“ "
                f"nach dem Satz „{earlier['satz']}“." if earlier else "")
         prompt = f"""{context(c)}
@@ -313,17 +328,17 @@ Erzähle den Beginn dieser Szene in drei bis fünf kurzen Sätzen: was die Crew 
 
 Deute den Satz als Antrag an die Engine.
 - bestaetigung: ein kurzer Satz in Du-Form an {figure['name']}, der wiederholt, was du verstanden hast, etwa „Du schießt auf die Wache bei der Tür.“ Bei brenzligen Dingen darf ein allgemeiner Warnton mitschwingen. Verrate keine Folgen.
-- art: probe, wenn etwas schiefgehen kann. ohne_probe für alles Einfache. suche für das Durchsuchen von Einrichtung oder Raum. gespraech, wenn {figure['name']} normal mit jemandem redet, ohne ihn überzeugen, täuschen oder einschüchtern zu wollen. frage für eine Frage an den Spielleiter. ortswechsel, wenn die Crew den Ort verlassen will. unmoeglich, wenn es in dieser Welt oder Lage nicht geht. unklar nur, wenn wirklich offen ist, wer oder was gemeint ist.
+- art: probe, wenn etwas schiefgehen kann. ohne_probe für alles Einfache. suche für das Durchsuchen von Einrichtung oder Raum. gespraech, wenn {figure['name']} normal mit jemandem redet, ohne ihn überzeugen, täuschen oder einschüchtern zu wollen. frage für eine Frage an den Spielleiter. ortswechsel, wenn die Crew den Ort verlassen will. unmoeglich, wenn es in dieser Welt oder Lage nicht geht. unklar nur, wenn wirklich offen ist, wer oder was gemeint ist. {'absprache, wenn der Satz an die anderen Spieler am Tisch geht und keine Aktion ist.' if open_mic else 'absprache kommt hier nicht vor.'}
 - angriff: wahr, wenn {figure['name']} jemanden verletzen oder ausschalten will.
 - ziel: genau eine ID einer Figur oder Einrichtung aus der Szene, sonst leer.
 - eigenschaft: höchstens eine ID von {figure['name']}, die wirklich passt, auch die Schwäche, wenn sie stört. Sonst leer.
-- gegenstand: ID eines getragenen Gegenstands, der wirklich hilft, sonst leer.
+- gegenstand: ID eines getragenen Gegenstands, der wirklich hilft, sonst leer. medikit, wenn ein Medikit der Crew benutzt wird, dann ist art ohne_probe und ziel die verletzte Figur.
 - lage: leicht, schwer oder fast_unmoeglich. guenstig: ein kurzer Grund, wenn die Lage gerade hilft, sonst leer.
 - wichtig: falsch bei Kleinigkeiten.
 - aufwand: neben für Schnelles und Sicheres wie ein paar Schritte, in den nächsten Bereich laufen oder etwas zurufen. haupt für alles Große oder Riskante.
 - zone: ID des Bereichs, in den {figure['name']} dabei geht, sonst leer.
 - grund: bei unmoeglich der Grund aus Sicht der Welt, bei unklar die Rückfrage, sonst leer.
-- folgen: lege vor dem Wurf fest, was passiert. typ {', '.join(EFFECTS)}. ziel ist eine ID. wert ist bei schaden 1 oder 2, bei position eine Bereichs-ID, bei stimmung eine von {', '.join(MOODS)}, bei information die Information, bei Gegenständen der Name. Bei ohne_probe, gespraech, frage, ortswechsel, unmoeglich und unklar bleiben alle vier Listen leer."""
+- folgen: lege vor dem Wurf fest, was passiert. typ {', '.join(EFFECTS)}. ziel ist eine ID. wert ist bei schaden und heilung 1 oder 2, bei position eine Bereichs-ID, bei stimmung eine von {', '.join(MOODS)}, bei information die Information, bei Gegenständen der Name. Bei ohne_probe, gespraech, frage, ortswechsel, unmoeglich und unklar bleiben alle vier Listen leer."""
         said = []
 
         def watch(partial):
@@ -331,7 +346,7 @@ Deute den Satz als Antrag an die Engine.
                 sentence = first_field(partial, "bestaetigung")
                 if sentence:
                     said.append(sentence)
-                    on_confirmation(short(sentence, 200))
+                    on_confirmation(first_field(partial, "art"), short(sentence, 200))
 
         data = await self._try(self._json(prompt, INTERPRET, max_tokens=700, on_text=watch),
                                lambda: self.demo.interpret(c, figure, text))
@@ -350,6 +365,7 @@ Deute den Satz als Antrag an die Engine.
                   "aufwand": "neben" if d.get("aufwand") == "neben" else "haupt",
                   "zone": clean("zone") if clean("zone") in {z["id"] for z in room["zonen"]} else ""}
         action["eigenschaft"] = next((t for t in figure["eigenschaften"] if t["id"] == clean("eigenschaft")), None)
+        action["medikit"] = clean("gegenstand") == "medikit"
         action["gegenstand"] = next((i for i in items_of(figure) if i["id"] == clean("gegenstand")), None)
         effects = d.get("folgen") if isinstance(d.get("folgen"), dict) else {}
         action["folgen"] = {}
@@ -428,10 +444,10 @@ Jede Figur bekommt mindestens eine neue und mindestens eine gestärkte Eigenscha
         data = await self._try(self._json(prompt, schema, max_tokens=1400), lambda: self.demo.upgrades(crew))
         offers = {}
         for figure in crew:
-            entry = next((e for e in data.get("figuren", []) if e.get("figur") == figure["id"]), {})
+            entry = next((e for e in data["figuren"] if e["figur"] == figure["id"]), {})
             strong = {t["id"] for t in figure["eigenschaften"] if t["typ"] != "schwaeche"}
             good = [{"typ": v["typ"], "eigenschaft": v.get("eigenschaft", "") if v["typ"] == "staerken" else "", "text": short(v.get("text"), 90)}
-                    for v in entry.get("vorschlaege", []) if v.get("text") and (v.get("typ") == "neu" or v.get("eigenschaft") in strong)]
+                    for v in entry.get("vorschlaege") or [] if v.get("text") and (v.get("typ") == "neu" or v.get("eigenschaft") in strong)]
             offers[figure["id"]] = (good + self.demo.upgrades([figure])["figuren"][0]["vorschlaege"])[:3]
         return offers
 

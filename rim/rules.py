@@ -114,9 +114,9 @@ def upgrades_after_death(count):
 def enemy_pool(enemy, target, in_cover):
     """Build the pool for the attack of an enemy. Level 1 is a thug and level 3 is an elite enemy."""
     level = enemy.get("gefahr", 1)
-    good, threat = 2 + level, 3
+    good, threat = 2 + level, 2
     reasons = [{"grund": enemy["name"], "gut": good, "gold": level - 2 if level > 2 else 0},
-               {"grund": "Angriff im Gefecht", "bedrohung": 3}]
+               {"grund": "Angriff im Gefecht", "bedrohung": 2}]
     if target.get("ausruestung", {}).get("schutz"):
         threat += 1
         reasons.append({"grund": target["ausruestung"]["schutz"]["name"], "bedrohung": 1})
