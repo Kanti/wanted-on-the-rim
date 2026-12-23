@@ -49,9 +49,16 @@ jobs:
           docker restart rim
           curl --fail --silent --retry 20 --retry-all-errors --retry-delay 1 http://localhost:8000/api/health
           curl --fail --silent --show-error --json "{\"tokens\": [\"$token\"]}" http://localhost:8000/api/campaigns/list | grep lobby
-      - name: Show the log if there is an error
+      - name: Load the voices, the speech recognition and the CLI
+        run: |
+          docker run --detach --name full --env CLAUDE_CODE_OAUTH_TOKEN=not-a-token --publish 8001:8000 --volume full:/data rim:test
+          ready='"stimmen": "bereit", "ohren": "bereit".*"bereit": \["Claude Code"\]'
+          for i in $(seq 100); do curl --silent http://localhost:8001/api/health | grep "$ready" && break; sleep 3; done
+          curl --fail --silent http://localhost:8001/api/health | grep "$ready"
+          docker exec full sh -c '/data/claude/bin/claude-* --version && du -sh /data'
+      - name: Show the logs if there is an error
         if: failure()
-        run: docker logs rim
+        run: docker logs rim; docker logs full
       - name: Keep the image for the next job
         run: docker save rim:test | gzip -1 > rim.tar.gz
       - uses: actions/upload-artifact@v4
@@ -78,6 +85,6 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
           tag=$(echo "$BRANCH" | tr -c 'A-Za-z0-9_.\n-' '-')
           docker tag rim:test "$IMAGE:$tag"
-          # The registry sometimes refuses the first version of a new package. Try it again.
+          # If the registry refuses the image, try it again.
           for i in 1 2 3; do docker push "$IMAGE:$tag" && break; [ "$i" = 3 ] && exit 1; sleep 10; done
           if [ "$BRANCH" = main ]; then docker tag rim:test "$IMAGE:latest" && docker push "$IMAGE:latest"; fi
