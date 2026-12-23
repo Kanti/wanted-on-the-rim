@@ -7,7 +7,7 @@ import * as sound from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 const LENGTHS = [["kurz", "Kurz", "3 Wendepunkte"], ["mittel", "Mittel", "5 Wendepunkte"], ["lang", "Lang", "8 Wendepunkte"]];
-const MODES = { knopf: "Mikro: Knopf", misch: "Mikro: Knopf und Rückfrage", offen: "Mikro: immer offen" };
+const MODES = [["knopf", "Nur mit Knopf", "Ein Handy hört zu, solange jemand den Knopf hält."], ["misch", "Knopf und Rückfrage", "Nach einer Rückfrage hören die Handys von selbst zu."], ["offen", "Immer offen", "Die Handys hören immer zu. Gut in ruhigen Räumen."]];
 let token = null, state = null, close = null, scene = null, home = null, lines = [], playing = false, length = "kurz", online = true;
 
 try { scene = new Scene($("stage"), $("labels")); } catch (error) { console.error(error); toast("Dieser Browser zeigt keine 3D-Grafik. Das Spiel läuft ohne Bild weiter."); }
@@ -84,7 +84,8 @@ async function play() {
   while (lines.length) {
     const line = lines.shift(), figure = state?.figuren.find((f) => f.id === line.wer), offer = line.art === "bestaetigung";
     $("subtitle").hidden = offer; if (offer) sound.effects.bestaetigung();
-    $("subtitle").firstElementChild.hidden = !line.name; $("subtitle").firstElementChild.textContent = line.name || ""; $("subtitle").lastElementChild.textContent = line.text;
+    const [face, words] = $("subtitle").children; face.hidden = !figure; if (figure) { const c = face.getContext("2d"); c.clearRect(0, 0, 160, 160); c.drawImage(portrait(figure), 0, 0); }
+    words.firstElementChild.hidden = !line.name; words.firstElementChild.textContent = line.name || ""; words.lastElementChild.textContent = line.text;
     scene?.speak(line.wer); const move = setInterval(() => scene?.speak(line.wer), 300);
     await sound.speak(line, figure?.aussehen.art === "droide"); clearInterval(move);
     if (token) send("/api/tv/do", { was: "gespielt", id: line.id }, auth()).catch(() => {});
@@ -109,7 +110,7 @@ let roomId = null, curtainTimer;
 function render() {
   const s = state, phase = s?.phase;
   $("home").hidden = Boolean(token); $("lobby").hidden = phase !== "lobby"; $("hud").hidden = !(phase === "spiel" || (phase === "bau" && s.raum)) || s.pause; $("pause").hidden = !(phase === "spiel" && s.pause); $("end").hidden = phase !== "ende";
-  $("labels").classList.toggle("off", phase !== "spiel" || s.pause); tools();
+  $("labels").classList.toggle("off", phase !== "spiel" || s.pause); menu();
   if (!s) { $("curtain").hidden = true; return; }
   const building = phase === "bau"; clearTimeout(curtainTimer);
   $("curtain-text").textContent = s.titel && s.szene === 0 ? s.titel : s.bau_text || "";
@@ -119,7 +120,7 @@ function render() {
   sound.setMood(phase === "ende" || s.pause ? "ruhe" : s.kampf ? "kampf" : "ruhe");
   if (phase === "lobby") lobby(s);
   if (phase === "spiel") hud(s);
-  if (phase === "ende") $("end-title").textContent = s.titel;
+  if (phase === "ende") ending(s);
 }
 
 const qr = (code) => `/api/qr/${code}.svg?o=${encodeURIComponent(location.origin)}`;
@@ -138,6 +139,7 @@ function hud(s) {
   $("room").textContent = s.raum?.name || ""; $("story").textContent = s.titel || "";
   part("stock", [s.vorraete, s.fortschritt], () => $("stock").replaceChildren(el("span", {}, "Wendepunkte ", el("b", {}, `${s.fortschritt[0]}/${s.fortschritt[1]}`)), el("span", {}, "Medikits ", el("b", {}, String(s.vorraete.medikits))), el("span", {}, "Treibstoff ", el("b", {}, String(s.vorraete.treibstoff)))));
   $("round").hidden = !s.kampf; if (s.kampf) { const names = s.kampf.offen.map((id) => s.figuren.find((f) => f.id === id)?.name).filter(Boolean); part("round", [s.kampf.runde, names], () => $("round").replaceChildren(`Runde ${s.kampf.runde}`, el("small", {}, names.length ? "Noch dran: " + names.join(", ") : "Die Gegner ziehen"))); }
+  $("next").hidden = !(s.szene_fertig && !s.kampf && !s.denkt && !s.angebot);
   const busy = s.aufstieg.length ? "Sucht euch auf dem Handy eine Verbesserung aus" : s.denkt; $("thinking").hidden = !busy; $("thinking").lastElementChild.textContent = busy || "";
   $("brain").hidden = !(s.kopf && !s.kopf.name && s.kopf.fehler);
   $("offer").hidden = !s.angebot; if (s.angebot) { $("offer-name").textContent = s.figuren.find((f) => f.id === s.angebot.figur)?.name || ""; $("offer-text").textContent = s.angebot.text; $("offer-hint").textContent = s.angebot.aufwand ? (s.angebot.aufwand === "haupt" ? "Das ist deine Hauptaktion." : "Das machst du nebenbei.") : "Falsch verstanden? Sag es einfach."; $("subtitle").hidden = true; }
@@ -145,22 +147,71 @@ function hud(s) {
   part("crew", [crew, s.kampf, s.angebot?.figur], () => $("crew").replaceChildren(...crew.map((f) => el("li", { "data-w": f.wunden, class: [f.weg ? "weg" : "", s.angebot?.figur === f.id ? "aktiv" : "", s.kampf ? (s.kampf.offen.includes(f.id) ? "dran" : "fertig") : ""].join(" ") }, portrait(f), el("b", {}, f.name), el("span", {}, f.weg ? "nicht dabei" : f.verbunden || f.art === "begleiter" ? f.zustand : "Handy getrennt")))));
 }
 
-function tools() {
-  const s = state, quality = scene?.quality ?? 0;
-  part("tools", [Boolean(token), s?.phase, s?.pause, s?.mikrofon, s?.szene_fertig, quality, document.fullscreenElement !== null, muted], () => $("tools").replaceChildren(...[
-    s?.phase === "spiel" && !s.pause && s.szene_fertig && el("button", { onclick: () => act("weiterziehen") }, "Nächste Szene"),
-    s?.phase === "spiel" && !s.pause && el("button", { onclick: () => act("pause") }, "Pause"),
-    s && el("button", { onclick: () => { const m = Object.keys(MODES); act("mikrofon", { modus: m[(m.indexOf(state.mikrofon) + 1) % 3] }); } }, MODES[s.mikrofon]),
-    el("button", { onclick: () => { muted = !muted; sound.setVolume(muted ? 0 : 1); tools(); } }, muted ? "Ton an" : "Ton aus"),
-    scene && el("button", { onclick: () => { const q = (scene.quality + 2) % 3; scene.auto = false; scene.setQuality(q); store.set("quality", q); tools(); } }, "Grafik: " + ["niedrig", "mittel", "hoch"][quality]),
-    el("button", { onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()) }, document.fullscreenElement ? "Fenster" : "Vollbild"),
-    token && el("button", { onclick: leave }, "Zum Start"),
-  ].filter(Boolean)));
+/** The end of a story: an award for each figure, the numbers and the dead. */
+function ending(s) {
+  const end = s.ende || { auszeichnungen: {}, gefallen: [] }, count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  $("end-title").textContent = s.titel; $("end-numbers").textContent = end.szenen ? `${count(end.szenen, "Szene", "Szenen")}, ${count(end.kaempfe, "Gefecht", "Gefechte")}, ${count(s.fortschritt[0], "Wendepunkt", "Wendepunkte")}` : "";
+  part("awards", [s.figuren, end], () => {
+    $("awards").replaceChildren(...s.figuren.filter((f) => end.auszeichnungen[f.id]).map((f) => el("li", {}, portrait(f), el("b", {}, f.name), el("strong", {}, end.auszeichnungen[f.id].titel), el("small", {}, end.auszeichnungen[f.id].text))));
+    $("fallen").hidden = !end.gefallen.length; $("fallen").replaceChildren("Unvergessen: ", ...end.gefallen.map((f) => el("span", {}, portrait(f), f.name)));
+  });
 }
-let muted = false, moving;
-document.addEventListener("fullscreenchange", tools);
+
+// Menu and keys
+
+const volume = { stimmen: 1, musik: 1, effekte: 1, ...store.get("ton", {}) }; sound.setVolume(volume);
+let menuOpen = false;
+function toggleMenu(next = !menuOpen) { menuOpen = next; menu(); (next ? $("menu").querySelector("button") : $("menu-button")).focus(); if (!next) document.activeElement.blur(); }
+function menu() {
+  const s = state, fun = (action) => () => { action(); menu(); }, leaving = (action) => () => { toggleMenu(false); action(); };
+  $("menu").hidden = !menuOpen; $("menu-button").setAttribute("aria-expanded", String(menuOpen)); if (!menuOpen) return;
+  const quality = scene?.auto === false ? scene.quality : -1, group = (title, ...content) => el("section", {}, el("h3", {}, title), ...content), full = Boolean(document.fullscreenElement);
+  const option = (on, name, text, action) => el("button", { role: "radio", "aria-checked": String(on), onclick: fun(action) }, name, text && el("small", {}, text));
+  part("menu", [Boolean(s), s?.phase, s?.pause, s?.mikrofon, s?.szene_fertig, quality, full], () => {
+    const focus = [...$("menu").querySelectorAll("button, input")].indexOf(document.activeElement);
+    $("menu").replaceChildren(...[
+      el("header", {}, el("h2", {}, "Menü"), el("button", { class: "shut", onclick: () => toggleMenu(false) }, "Schließen")),
+      s && group("Spiel", el("div", { class: "line" }, ...[
+        s.phase === "spiel" && !s.pause && el("button", { onclick: leaving(() => act("pause")) }, "Pause ", el("kbd", {}, "Leertaste")), s.phase === "spiel" && s.pause && el("button", { onclick: leaving(() => act("weiter")) }, "Weiterspielen"),
+        s.phase === "spiel" && !s.pause && s.szene_fertig && el("button", { onclick: leaving(() => act("weiterziehen")) }, "Nächste Szene ", el("kbd", {}, "N")), el("button", { onclick: leaving(leave) }, "Zum Start")].filter(Boolean))),
+      s && group("Mikrofon der Handys", el("div", { class: "options", role: "radiogroup" }, MODES.map(([id, name, text]) => option(s.mikrofon === id, name, text, () => act("mikrofon", { modus: id }))))),
+      group("Lautstärke", ...[["stimmen", "Stimmen"], ["musik", "Musik"], ["effekte", "Geräusche"]].map(([id, name]) => el("label", {}, name, el("input", { type: "range", min: 0, max: 1, step: .05, value: volume[id], oninput: (e) => { volume[id] = +e.target.value; sound.unlock(); sound.setVolume(volume); store.set("ton", volume); }, onchange: () => id === "effekte" && sound.effects.ja() })))),
+      group("Bild", el("div", { class: "line", role: "radiogroup" }, scene && [[-1, "Automatisch"], [0, "Einfach"], [1, "Mittel"], [2, "Schön"]].map(([q, name]) => option(quality === q, name, "", () => { scene.auto = q < 0; scene.setQuality(q < 0 ? 2 : q); store.set("quality", q < 0 ? null : q); }))),
+        el("div", { class: "line" }, el("button", { onclick: fullscreen }, full ? "Vollbild beenden " : "Vollbild ", el("kbd", {}, "F")))),
+    ].filter(Boolean)); if (focus >= 0) $("menu").querySelectorAll("button, input")[focus]?.focus();
+  });
+}
+const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+
+/** Move the focus with the arrow keys, for example with the remote control of a TV. */
+function moveFocus(key) {
+  const layer = menuOpen ? $("menu") : document.body, nodes = [...layer.querySelectorAll("button:not(:disabled), input")].filter((n) => n.offsetParent !== null || n.getClientRects().length), from = document.activeElement;
+  if (!nodes.includes(from)) { (nodes.find((n) => n.matches(".big")) || nodes[0])?.focus(); return; }
+  const across = key === "ArrowLeft" || key === "ArrowRight", sign = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1, a = from.getBoundingClientRect(); let best = null, least = Infinity;
+  for (const node of nodes) {
+    const b = node.getBoundingClientRect(), dx = b.x + b.width / 2 - a.x - a.width / 2, dy = b.y + b.height / 2 - a.y - a.height / 2, ahead = sign * (across ? dx : dy), side = Math.abs(across ? dy : dx);
+    if (node !== from && ahead > 4 && ahead + side * 2.5 < least) { least = ahead + side * 2.5; best = node; }
+  }
+  best?.focus();
+}
+addEventListener("keydown", (e) => {
+  const field = e.target.matches?.("input:not([type=range])"), playing = state?.phase === "spiel" && !document.querySelector("#curtain:not([hidden])"), key = e.key.toLowerCase();
+  if (field || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.startsWith("Arrow") && !(e.target.type === "range" && /Left|Right/.test(e.key))) { e.preventDefault(); moveFocus(e.key); return; }
+  if (e.repeat) return;
+  if (key === "m") toggleMenu(); else if (key === "escape" && menuOpen) toggleMenu(false); else if (key === "f") fullscreen();
+  else if (key === "n" && playing && state.szene_fertig && !state.pause) act("weiterziehen");
+  else if (key === " " && playing && !e.target.matches?.("button")) { e.preventDefault(); act(state.pause ? "weiter" : "pause"); }
+});
+// After a click with the mouse, the space key must not press the same button again.
+addEventListener("click", (e) => { if (e.detail > 0) document.activeElement?.matches("button") && document.activeElement.blur(); });
+$("menu-button").addEventListener("click", () => toggleMenu()); addEventListener("pointerdown", (e) => { if (menuOpen && !$("menu").contains(e.target) && e.target !== $("menu-button")) toggleMenu(false); });
+
+let moving;
+document.addEventListener("fullscreenchange", menu);
 for (const type of ["mousemove", "keydown", "touchstart"]) addEventListener(type, () => { document.body.classList.add("moving"); clearTimeout(moving); moving = setTimeout(() => document.body.classList.remove("moving"), 3500); });
 document.body.classList.add("moving");
+$("go-on").addEventListener("click", () => act("weiterziehen")); $("home-again").addEventListener("click", leave);
 $("start").addEventListener("click", () => act("start", { laenge: length }));
 $("again").addEventListener("click", () => act("neu", { laenge: length }));
 $("resume").addEventListener("click", () => act("weiter"));

@@ -96,7 +96,7 @@
   ],
   "zusatz": [
     {"id": "schalldaempfer", "name": "Schalldämpfer", "fuer": ["schuss"], "tags": ["leise"], "wirkung": "Macht Schüsse fast lautlos."},
-    {"id": "zielfernrohr", "name": "Zielfernrohr", "fuer": ["schuss"], "tags": ["zielen"], "wirkung": "Hilft bei Schüssen aus der Ferne."},
+    {"id": "zielfernrohr", "name": "Zielfernrohr", "fuer": ["schuss"], "tags": ["zielen"], "wirkung": "Holt ferne Ziele ganz nah heran."},
     {"id": "doppellauf", "name": "Doppellauf", "fuer": ["schuss"], "tags": ["schnell"], "wirkung": "Hilft gegen zwei Gegner auf einmal."},
     {"id": "kuehlrippen", "name": "Kühlrippen", "fuer": ["schuss"], "tags": ["robust"], "wirkung": "Überhitzen auch im längsten Gefecht nicht."},
     {"id": "betaeubungsmodus", "name": "Betäubungsmodus", "fuer": ["schuss", "nahkampf"], "tags": ["leise"], "wirkung": "Betäubt, statt zu töten."},

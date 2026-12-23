@@ -43,6 +43,7 @@ class Server:
         self.gm = gm or GameMaster(self.brains)
         self.speed, self.objection = speed, objection
         self.games = {}
+        self.samples = set()  # player tokens that wait for a voice sample
         self.left = {}
 
     def app(self):
@@ -58,6 +59,7 @@ class Server:
             web.get("/api/qr/{code}.svg", self.qr), web.get("/api/audio/{id}", self.audio),
             web.post("/api/join", self.join), web.get("/api/phone/events", self.phone_events),
             web.post("/api/phone/say", self.phone_say), web.post("/api/phone/audio", self.phone_audio), web.post("/api/phone/do", self.phone_do),
+            web.post("/api/phone/voice", self.phone_voice),
             web.static("/web", WEB),
         ])
         return app
@@ -185,9 +187,12 @@ class Server:
         return web.json_response({"ok": True})
 
     async def show_library(self, request):
-        return web.json_response({"gegenstaende": {slot: [{k: i[k] for k in ("id", "name", "wirkung")} for i in library.ITEMS[slot]]
-                                                   for slot in library.SLOTS},
-                                  "aussehen": library.LOOKS, "stimmen": [v["id"] for v in library.VOICES if not v.get("erzaehler")]})
+        kind = lambda tags: "droide" if "droide" in tags else "weiblich" if "weiblich" in tags else "maennlich"
+        return web.json_response({
+            "gegenstaende": {slot: [{**{k: i.get(k) for k in ("id", "name", "wirkung", "bild")}, "art": library.attack(i) if slot == "waffe" else "",
+                                     "zusaetze": [a["id"] for a in library.addons(i["id"])]} for i in library.ITEMS[slot]] for slot in library.SLOTS},
+            "zusaetze": {a["id"]: {k: a[k] for k in ("name", "wirkung")} for a in library.ITEMS["zusatz"]}, "aussehen": library.LOOKS,
+            "stimmen": [{"id": v["id"], "name": v["name"], "art": kind(v["tags"])} for v in library.VOICES if not v.get("erzaehler")]})
 
     async def qr(self, request):
         origin = request.query.get("o", "")
@@ -317,6 +322,20 @@ class Server:
         if not re.search(r"\w", text):
             return web.json_response({"text": "", "antwort": "Ich habe nichts gehört."})
         return web.json_response({"text": text, "antwort": game.hear(token, text, request.query.get("figur"))})
+
+    async def phone_voice(self, request):
+        """Send a sample of a voice. Each player can only wait for one sample at a time."""
+        game, token = self._phone(request)
+        voice = library.VOICE.get(str((await request.json()).get("stimme")))
+        if not voice or token in self.samples:
+            return fail(409, "Bitte warte auf die letzte Hörprobe.")
+        self.samples.add(token)
+        try:
+            figure = game.figure(game.c["spieler"][token]["figur"])
+            sound = await self.speech.synth(f"Ich bin {figure['name'] if figure else 'bereit'}. Und mit mir ist zu rechnen.", voice["id"])
+        finally:
+            self.samples.discard(token)
+        return web.Response(body=sound[0], content_type="audio/wav") if sound else fail(503, "Die Stimmen sind noch nicht bereit.")
 
     async def phone_do(self, request):
         game, token = self._phone(request)

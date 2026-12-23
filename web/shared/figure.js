@@ -114,14 +114,14 @@ export function parts(look, weaponId, scale = 1.5) {
   return { body: pens[0].edge(5), head: pens[1].edge(5), arm: pens[2].edge(5) };
 }
 
-/** Draw the complete figure or only the portrait on a canvas. */
-export function draw(canvas, look, weaponId, portrait = true) {
-  const layers = parts(look, weaponId, 1.5), c = canvas.getContext("2d"), s = 1.5;
+/** Draw the complete figure, only the portrait, or a part of the figure as [x, y, width, height]. */
+export function draw(canvas, look, weaponId, portrait = true, s = 1.5) {
+  const layers = parts(look, weaponId, s), c = canvas.getContext("2d");
   c.clearRect(0, 0, canvas.width, canvas.height);
-  const box = portrait ? [32, 6, 176, 176] : [0, 0, WIDTH, HEIGHT];
+  const box = Array.isArray(portrait) ? portrait : portrait ? [32, 6, 176, 176] : [0, 0, WIDTH, HEIGHT];
   const fit = Math.min(canvas.width / box[2], canvas.height / box[3]);
   const x = (canvas.width - box[2] * fit) / 2, y = canvas.height - box[3] * fit;
-  for (const layer of [layers.body, layers.head, ...(portrait ? [] : [layers.arm])]) {
+  for (const layer of [layers.body, layers.head, ...(portrait === true ? [] : [layers.arm])]) {
     c.drawImage(layer, box[0] * s, box[1] * s, box[2] * s, box[3] * s, x, y, box[2] * fit, box[3] * fit);
   }
   return canvas;

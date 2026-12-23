@@ -1,23 +1,31 @@
 // Sound effects, quiet music and the playback of the voices. The effects need no files.
-let ctx, master, music, voices, mood = "", volume = 1, timers = [];
+let ctx, master, music, effectsOut, voices, mood = "", timers = [];
+const volume = { stimmen: 1, musik: 1, effekte: 1 }, MUSIC = .12;
+const loudness = (quiet) => (mood ? (quiet ? MUSIC * .38 : MUSIC) * volume.musik : 0);
 
 export function unlock() {
   if (ctx) { ctx.resume(); return; }
   ctx = new AudioContext(); master = ctx.createGain(); master.connect(ctx.destination);
-  music = ctx.createGain(); music.gain.value = 0; music.connect(master); voices = ctx.createGain(); voices.connect(master);
+  music = ctx.createGain(); music.gain.value = 0; voices = ctx.createGain(); effectsOut = ctx.createGain();
+  for (const part of [music, voices, effectsOut]) part.connect(master);
+  setVolume(volume);
 }
-export function setVolume(v) { volume = v; if (master) master.gain.setTargetAtTime(v, ctx.currentTime, .05); }
+/** Set the volume of the voices, the music and the effects. Each value is from 0 to 1. */
+export function setVolume(next) {
+  Object.assign(volume, next); if (!ctx) return; const t = ctx.currentTime;
+  voices.gain.setTargetAtTime(volume.stimmen, t, .05); effectsOut.gain.setTargetAtTime(volume.effekte, t, .05); music.gain.setTargetAtTime(loudness(Boolean(current)), t, .05);
+}
 
 function tone(type, from, to, length, gain = .2, delay = 0) {
   if (!ctx) return; const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + length);
-  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0001, t + length); o.connect(g).connect(master); o.start(t); o.stop(t + length);
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0001, t + length); o.connect(g).connect(effectsOut); o.start(t); o.stop(t + length);
 }
 let noiseBuffer;
 function noise(length, gain, frequency, delay = 0, q = 1) {
   if (!ctx) return; if (!noiseBuffer) { noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuffer.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuffer; s.loop = true; f.type = "bandpass"; f.frequency.value = frequency; f.Q.value = q;
-  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0001, t + length); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * .5); s.stop(t + length);
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0001, t + length); s.connect(f).connect(g).connect(effectsOut); s.start(t, Math.random() * .5); s.stop(t + length);
 }
 
 export const effects = {
@@ -51,7 +59,7 @@ export function alarm() { tone("sawtooth", 520, 760, .45, .035); tone("sawtooth"
 const CHORDS = { ruhe: [[110, 165, 220, 277], [98, 147, 196, 294], [82, 123, 196, 247], [92, 139, 185, 277]], kampf: [[73, 110, 147, 175], [78, 117, 147, 185], [73, 110, 139, 175], [65, 98, 131, 156]] };
 export function setMood(next) {
   if (!ctx || next === mood) return; mood = next; timers.forEach(clearInterval); timers = [];
-  music.gain.setTargetAtTime(next ? .12 : 0, ctx.currentTime, 1.5); if (!next) return;
+  music.gain.setTargetAtTime(loudness(false), ctx.currentTime, 1.5); if (!next) return;
   let i = 0; const length = next === "kampf" ? 3.4 : 8;
   const chord = () => { const t = ctx.currentTime; for (const f of CHORDS[next][i++ % 4]) for (const detune of [-5, 5]) { const o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createBiquadFilter(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = detune; l.type = "lowpass"; l.frequency.setValueAtTime(260, t); l.frequency.linearRampToValueAtTime(next === "kampf" ? 900 : 620, t + length / 2); l.frequency.linearRampToValueAtTime(240, t + length + 1.5); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + length * .35); g.gain.linearRampToValueAtTime(0, t + length + 1.5); o.connect(l).connect(g).connect(music); o.start(t); o.stop(t + length + 1.6); } };
   chord(); timers.push(setInterval(chord, length * 1000));
@@ -61,7 +69,7 @@ export function setMood(next) {
 let current = null;
 /** Play one sentence. The promise ends when the sentence is complete or when somebody stops it. */
 export async function speak(line, robot) {
-  const quiet = (on) => ctx && music.gain.setTargetAtTime(mood ? (on ? .045 : .12) : 0, ctx.currentTime, .2);
+  const quiet = (on) => ctx && music.gain.setTargetAtTime(loudness(on), ctx.currentTime, .2);
   let stop = () => {}; const stopped = new Promise((r) => { stop = r; }); current = { id: line.id, stop }; quiet(true);
   try {
     const data = line.data && await Promise.race([line.data, stopped]);
@@ -71,7 +79,7 @@ export async function speak(line, robot) {
       const ended = new Promise((r) => { s.onended = r; }); s.start(); await Promise.race([ended, stopped]); try { s.stop(); } catch { /* It is already complete. */ }
     } else {
       const german = window.speechSynthesis?.getVoices().find((v) => v.lang.startsWith("de") && v.localService);
-      if (german && volume > 0) { const u = new SpeechSynthesisUtterance(line.text); u.voice = german; u.lang = "de-DE"; const ended = new Promise((r) => { u.onend = u.onerror = r; setTimeout(r, line.dauer * 1000 + 6000); }); speechSynthesis.speak(u); await Promise.race([ended, stopped]); speechSynthesis.cancel(); } else await Promise.race([new Promise((r) => setTimeout(r, line.dauer * 1000)), stopped]);
+      if (german && volume.stimmen > 0) { const u = new SpeechSynthesisUtterance(line.text); u.voice = german; u.lang = "de-DE"; const ended = new Promise((r) => { u.onend = u.onerror = r; setTimeout(r, line.dauer * 1000 + 6000); }); speechSynthesis.speak(u); await Promise.race([ended, stopped]); speechSynthesis.cancel(); } else await Promise.race([new Promise((r) => setTimeout(r, line.dauer * 1000)), stopped]);
     }
   } catch (error) { console.info("no voice:", error.message); await Promise.race([new Promise((r) => setTimeout(r, line.dauer * 1000)), stopped]); }
   current = null; quiet(false);

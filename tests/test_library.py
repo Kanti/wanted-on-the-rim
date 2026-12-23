@@ -7,7 +7,7 @@ import re
 import pytest
 
 from rim import library, rooms
-from rim.demo import Demo
+from rim.demo import VERBS, Demo
 
 ROOT = library.ROOT
 TV = {name: (ROOT / "web/tv" / f"{name}.js").read_text(encoding="utf-8") for name in ("blocks", "furniture", "scene", "kit")}
@@ -133,3 +133,17 @@ def test_demo_understands_a_description():
     assert figure["schwaeche"] == "Redet nicht gern mit Fremden"
     assert figure["waffe"] in ("praezisionsgewehr", "karabiner", "armbrust")
     assert Demo(random.Random(1)).character("Mia", "Ich haue mit einer Bratpfanne zu")["waffe"] == "bratpfanne"
+
+
+def test_every_item_has_a_picture_for_the_phone():
+    pictures = (ROOT / "web/shared/items.js").read_text(encoding="utf-8")
+    names = set(re.findall(r"^  (\w+): \[\[", pictures, re.M))
+    assert {i["bild"] for slot in ("schutz", "gadget") for i in library.ITEMS[slot]} <= names
+
+
+def test_the_demo_understands_the_ideas_of_the_phone():
+    ideas = {"Ich greife Wache 1 an.": "angriff", "Ich greife an": "angriff", "Ich schüchtere Wache 1 ein.": "reden_probe", "Ich überrede Wache 1, aufzugeben.": "reden_probe",
+             "Ich begrüße Rika Voss.": "gespraech", "Ich frage Rika Voss, was hier los ist.": "gespraech", "Ich durchsuche das hier: Theke.": "suche",
+             "Ich untersuche das genauer: Steckbrief.": "suche", "Ich nehme das hier mit: Steckbrief der Crew.": "nehmen", "Ich verstecke mich hier: Fass.": "schleichen", "Ich laufe hierhin: an der Tür.": "bewegung"}
+    for text, kind in ideas.items():
+        assert next((k for k, pattern in VERBS.items() if re.search(pattern, text.lower())), None) == kind, text

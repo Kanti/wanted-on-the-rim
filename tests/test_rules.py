@@ -47,3 +47,14 @@ def test_item_variants_and_voices():
     assert "zusatz" not in library.make_item("scanner", "zielfernrohr")
     assert {"maennlich", "bedrohlich"} <= set(library.VOICE[library.pick_voice(["männlich", "bedrohlich"])]["tags"])
     assert library.normalize_look({"frisur": "unbekannt"})["frisur"] in library.LOOKS["frisur"]
+
+
+def test_awards_are_different_and_fit_the_deeds():
+    crew = [{"id": "a", "werte": {"proben": 10, "erfolge": 9, "ausgeschaltet": 4}}, {"id": "b", "werte": {"proben": 8, "erfolge": 2, "ausgeschaltet": 1, "geredet": 5}},
+            {"id": "c", "werte": {"am_boden": 2}}, {"id": "d"}]
+    result = rules.awards(crew)
+    assert [result[f]["titel"] for f in "abcd"] == ["Schrecken des Rands", "Silberzunge", "Stehaufmännchen", "Unverzichtbar"]
+    assert result["a"]["text"] == "Gegner ausgeschaltet: 4"
+    many = rules.awards([{"id": str(i), "werte": {k: 3 for k, _, _ in rules.AWARDS[:5]}} for i in range(8)])
+    titles = [a["titel"] for a in many.values() if a["titel"] != "Unverzichtbar"]
+    assert len(titles) == len(set(titles)) == 5

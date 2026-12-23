@@ -8,10 +8,11 @@ DATA = library.DEMO
 VILLAIN_LEVEL = 3
 
 VERBS = {
-    "angriff": r"\b(schie(ß|ss)|feuer|ball(er|ere)|angreif|greife .* an|schlag|hau|stech|trete|box|werfe? .*(messer|granate|flasche))",
+    "angriff": r"\b(schie(ß|ss)|feuer|ball(er|ere)|angreif|greife? (.* )?an\b|schlag|hau|stech|trete|box|werfe? .*(messer|granate|flasche))",
     "suche": r"\b(such|durchsuch|untersuch|schau.* (in|unter|hinter)|öffne|durchwühl|plünder)",
-    "reden_probe": r"\b(überred|überzeug|feilsch|verhand|bestech|besteche|lüg|täusch|bluff|droh|einschüchter|flirt|charm)",
+    "reden_probe": r"\b(überred|überzeug|feilsch|verhand|bestech|besteche|lüg|täusch|bluff|droh|einschüchter|schüchtere? .* ein|flirt|charm)",
     "gespraech": r"\b(sag|frag|begrü|erzähl|grü(ß|ss)|rede|sprech)",
+    "nehmen": r"\b(nehme?|schnappe?|stecke?|hebe?)\b",
     "schleichen": r"\b(schleich|versteck|heimlich|leise)",
     "technik": r"\b(hack|reparier|knack|sabotier|überbrück|starte|manipulier)",
     "ortswechsel": r"\b(gehen wir|wir gehen|verlassen|fliegen|abflug|zurück zum schiff|brechen auf|hauen ab|weiterziehen)",
@@ -138,7 +139,9 @@ class Demo:
         if done % 2 == 1 or done == 0 or finale:
             for i in range(min(4, budget)):
                 thug = self.rng.choice(DATA["schlaeger"])
-                people.append({"name": f"{thug['name']} {i + 1}", "rolle": f"{thug['name']} {faction}", "haltung": "feindlich" if finale else "misstrauisch",
+                # A new number for each enemy: the engine does not bring back the dead.
+                number = 1 + sum(p["name"].startswith(thug["name"]) for p in [*c["figuren"].values(), *people])
+                people.append({"name": f"{thug['name']} {number}", "rolle": f"{thug['name']} {faction}", "haltung": "feindlich" if finale else "misstrauisch",
                                "gefahr": min(2, budget) if i == 0 or done > 2 and self.rng.random() < 0.4 else 1, "waffe": self.rng.choice(thug["waffen"]), "ziel": "die Crew im Auge behalten",
                                "geheimnis": "", "stimme": thug["stimme"], "aussehen": thug["aussehen"]})
         loot = story["beute"][done % len(story["beute"])] if story else "Verschlüsselte Nachricht"
@@ -216,6 +219,9 @@ class Demo:
                     ("stimmung", target["id"], "feindlich"))
         elif kind == "gespraech" and people:
             answer.update(art="gespraech", ziel=(target or people[0])["id"], aufwand="neben", bestaetigung=f"Du sprichst mit {(target or people[0])['name']}.")
+        elif kind == "nehmen":
+            item = next((i for i in room["sichtbar"] if i["name"].lower() in words), None)
+            answer.update(aufwand="neben", wichtig=False, bestaetigung=f"Du nimmst mit: {item['name']}." if item else f"Verstanden: {text}")
         elif kind == "ortswechsel":
             answer.update(art="ortswechsel", bestaetigung="Ihr verlasst diesen Ort.")
         elif kind in ("schleichen", "technik"):

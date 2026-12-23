@@ -25,24 +25,31 @@
   </main>
   <main id="lobby" class="screen" hidden>
     <section class="ticket"><img id="qr" alt="QR-Code zum Beitreten"><div><p>Mit dem Handy scannen</p><p class="code" id="code"></p><p class="small" id="address"></p></div></section>
-    <section class="crew-wall"><header><h2>Wer ist an Bord?</h2><p id="lobby-hint"></p></header><ul id="posters"></ul>
+    <section class="crew-wall"><header><h2>Wer ist an Bord?</h2><p id="lobby-hint"></p></header><ul id="posters" class="posters"></ul>
       <footer><div class="choice" id="length" role="radiogroup" aria-label="Länge der Kampagne"></div><button class="big" id="start" disabled>Abflug</button></footer></section>
   </main>
   <div id="hud" hidden>
     <header id="place"><h2 id="room"></h2><p id="story"></p></header>
     <div id="stock"></div>
     <div id="round" hidden></div>
+    <div id="next" hidden><span>Hier ist alles erledigt.</span><button id="go-on">Nächste Szene <kbd>N</kbd></button></div>
     <div id="thinking" hidden><i></i><i></i><i></i><span></span></div>
     <p id="brain" hidden>Die KI antwortet gerade nicht. Ein einfacher Spielleiter springt ein.</p>
     <div id="offer" hidden><span id="offer-name"></span><p id="offer-text"></p><small id="offer-hint"></small></div>
-    <div id="subtitle" hidden><b></b><p></p></div>
+    <div id="subtitle" hidden><canvas width="160" height="160"></canvas><div><b></b><p></p></div></div>
     <ul id="crew"></ul>
   </div>
   <div id="dice" hidden></div>
   <div id="curtain" hidden><div class="stars"></div><p id="curtain-text"></p></div>
   <main id="pause" class="screen" hidden><div class="card"><h2>Pause</h2><p>Alles ist gespeichert. Ihr könnt jetzt oder an einem anderen Abend weiterspielen.</p><img id="pause-qr" alt="QR-Code zum Beitreten"><p class="code" id="pause-code"></p><ul id="present"></ul><button class="big" id="resume">Weiterspielen</button></div></main>
-  <main id="end" class="screen" hidden><div class="card"><h2 id="end-title"></h2><p>Eure Geschichte ist zu Ende. Dieselbe Crew kann sofort in die nächste starten.</p><div class="choice" id="end-length" role="radiogroup" aria-label="Länge der Kampagne"></div><button class="big" id="again">Neue Geschichte</button></div></main>
-  <nav id="tools" aria-label="Einstellungen"></nav>
+  <main id="end" class="screen" hidden>
+    <header><p>Eure Geschichte ist zu Ende</p><h2 id="end-title"></h2><p id="end-numbers"></p></header>
+    <ul id="awards" class="posters"></ul>
+    <p id="fallen" hidden></p>
+    <footer><div class="choice" id="end-length" role="radiogroup" aria-label="Länge der Kampagne"></div><button class="big" id="again">Neue Geschichte</button><button class="big plain" id="home-again">Zum Start</button></footer>
+  </main>
+  <button id="menu-button" aria-haspopup="dialog" aria-controls="menu">Menü <kbd>M</kbd></button>
+  <aside id="menu" role="dialog" aria-label="Menü" hidden></aside>
   <div id="toast" role="status" hidden></div>
   <script type="module" src="/web/tv/main.js"></script>
 </body>

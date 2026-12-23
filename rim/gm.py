@@ -353,7 +353,7 @@ Deute den Satz als Antrag an die Engine.
 - aufwand: neben für Schnelles und Sicheres wie ein paar Schritte, in den nächsten Bereich laufen oder etwas zurufen. haupt für alles Große oder Riskante.
 - zone: ID des Bereichs, in den {figure['name']} dabei geht, sonst leer.
 - grund: bei unmoeglich der Grund aus Sicht der Welt, bei unklar die Rückfrage, sonst leer.
-- folgen: lege vor dem Wurf fest, was passiert. typ {', '.join(EFFECTS)}. ziel ist eine ID. wert ist bei schaden und heilung 1 oder 2, bei position eine Bereichs-ID, bei stimmung eine von {', '.join(MOODS)}, bei information die Information, bei Gegenständen der Name. Bei ohne_probe, gespraech, frage, ortswechsel, unmoeglich und unklar bleiben alle vier Listen leer."""
+- folgen: lege vor dem Wurf fest, was passiert. typ {', '.join(EFFECTS)}. ziel ist eine ID. wert ist bei schaden und heilung 1 oder 2, bei position eine Bereichs-ID, bei stimmung eine von {', '.join(MOODS)}, bei information die Information, bei Gegenständen der Name. Bei ohne_probe steht in erfolg höchstens gegenstand_bekommen, wenn {figure['name']} etwas Sichtbares an sich nimmt. Bei gespraech, frage, ortswechsel, unmoeglich und unklar bleiben alle vier Listen leer."""
         said = []
 
         def watch(partial):

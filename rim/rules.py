@@ -95,6 +95,38 @@ def improve(traits, choice):
     return trait
 
 
+# The awards at the end of a story: counter, title, text. The first awards are the most special.
+AWARDS = [
+    ("ausgeschaltet", "Schrecken des Rands", "Gegner ausgeschaltet: {n}"),
+    ("geheilt", "Rettender Engel", "Verletzte versorgt: {n}"),
+    ("gefunden", "Spürnase", "Fundstücke: {n}"),
+    ("geredet", "Silberzunge", "Gespräche geführt: {n}"),
+    ("am_boden", "Stehaufmännchen", "Zu Boden gegangen und wieder aufgestanden: {n}"),
+    ("quote", "Glückspilz", "Geschaffte Proben: {n} Prozent"),
+    ("vergeigt", "Pechvogel mit Stil", "Vergeigte Proben: {n}"),
+    ("proben", "Immer mittendrin", "Gewagte Proben: {n}"),
+]
+
+
+def awards(figures):
+    """Give every figure a different award. The figure with the highest count of the crew has the best claim."""
+    counts = {}
+    for f in figures:
+        c = dict(f.get("werte") or {})
+        tests, good = c.get("proben", 0), c.get("erfolge", 0)
+        c.update(vergeigt=tests - good, quote=round(100 * good / tests) if tests >= 3 and good * 2 > tests else 0)
+        counts[f["id"]] = c
+    claims = []
+    for rank, (key, title, text) in enumerate(AWARDS):
+        best = max((c.get(key, 0) for c in counts.values()), default=0)
+        claims += [(-c.get(key, 0) / best, rank, figure_id, title, text.format(n=c[key])) for figure_id, c in counts.items() if c.get(key, 0) > 0]
+    result = {}
+    for _, _, figure_id, title, text in sorted(claims):
+        if figure_id not in result and title not in [a["titel"] for a in result.values()]:
+            result[figure_id] = {"titel": title, "text": text}
+    return {f["id"]: result.get(f["id"], {"titel": "Unverzichtbar", "text": "Ohne diese Figur wäre alles anders gekommen."}) for f in figures}
+
+
 def upgrade_count(traits):
     """Count the upgrades that a figure got after its creation."""
     count = 0

@@ -36,7 +36,8 @@ class Stage:
         self.tv, self.phones, self.audio = set(), {}, {}
         self.lines = asyncio.Queue()
         self.open_lines = {}
-        self.spoken = []
+        self.spoken, self.recent = [], []
+        self.on_change = lambda: None  # The game replaces this function.
         self.task = asyncio.create_task(self._run())
 
     async def wait(self, seconds):
@@ -88,6 +89,9 @@ class Stage:
         if line:
             line.done.set()
             self.spoken = [*self.spoken[-6:], (time.monotonic(), line.text)]
+            if line.kind != "bestaetigung":
+                self.recent = [*self.recent[-5:], {"name": line.name, "text": line.text}]
+                self.on_change()
 
     def is_echo(self, text):
         """Return True if an open microphone recorded the voice of the TV and not a player."""
@@ -115,6 +119,7 @@ class Game:
         self.c = campaign
         self.store, self.gm, self.speech, self.rng = store, gm, speech, rng
         self.stage = Stage(speech, speed)
+        self.stage.on_change = self.push
         self.objection_time = config.OBJECTION_TIME if objection is None else objection
         self.jobs = asyncio.Queue()
         self.busy = None
@@ -225,6 +230,13 @@ class Game:
     def connected(self, figure):
         owner = figure.get("steuert") or figure["id"]
         return any(p["figur"] == owner and self.stage.phones.get(t) for t, p in self.c["spieler"].items())
+
+    @staticmethod
+    def _count(figure, what, number=1):
+        """Count the deeds of the crew for the awards at the end."""
+        if figure and figure["art"] != "npc":
+            counts = figure.setdefault("werte", {})
+            counts[what] = counts.get(what, 0) + number
 
     # Speech
 
@@ -359,8 +371,10 @@ class Game:
             options = library.LOOKS.get("farbe" if part == "farbe2" else part, [])
             if value in options:
                 figure["aussehen"][part] = value
+        if data.get("zufall"):
+            figure["aussehen"] = library.normalize_look({}, self.rng)
         if "gegenstand" in data and not player["fertig"]:
-            self._equip(figure, library.make_item(data["gegenstand"]), data.get("platz"))
+            self._equip(figure, library.make_item(data["gegenstand"], data.get("zusatz")), data.get("platz"))
         if "stimme" in data and data["stimme"] in [v["id"] for v in library.VOICES if not v.get("erzaehler")]:
             figure["stimme"] = data["stimme"]
         if "fund" in data:
@@ -442,6 +456,10 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
     async def start(self, length):
         c = self.c
         c["laenge"] = length if length in LENGTH else "kurz"
+        c["statistik"] = {"ab_szene": c["szene"], "kaempfe": 0, "beginn": time.time()}
+        c["gefallen"] = []
+        for figure in c["figuren"].values():
+            figure.pop("werte", None)
         c["phase"] = "bau"
         c["bau_text"] = "Der Spielleiter baut aus euren Figuren eine Geschichte"
         # Remove the players that did not complete a character.
@@ -661,6 +679,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         kind = action["art"]
         if kind in ("frage", "gespraech", "unmoeglich", "unklar"):
             if kind == "gespraech":
+                self._count(figure, "geredet")
                 if action["zone"] and action["zone"] != figure["zone"] and not self.c["kampf"]:
                     self._place(figure, action["zone"])
                     self.push()
@@ -783,6 +802,8 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             pool = rules.build_pool(action["lage"], action["eigenschaft"], item["name"] if item else None, action["guenstig"] or None,
                                     second, elite)
             roll = rules.roll_pool(pool, self.rng)
+            self._count(figure, "proben")
+            self._count(figure, "erfolge", int(roll["erfolg"]))
             visible = bool(fight) or action["angriff"] or (action["wichtig"] and action["art"] != "suche")
             hits, side = ("erfolg" if roll["erfolg"] else "fehlschlag"), roll["neben"]
             report.append(f"{'Erfolg' if roll['erfolg'] else 'Fehlschlag'}{' mit Vorteil' if side == 'vorteil' else ' mit Bedrohung' if side else ''}"
@@ -806,7 +827,10 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             c["vorraete"]["medikits"] -= 1
             target["wunden"] = max(0, target["wunden"] - 2)
             target.pop("sterbend", None)
+            self._count(figure, "geheilt")
             report.append(f"{figure['name']} versorgt {target['name']} mit einem Medikit. {target['name']} ist jetzt {rules.wound_text(target)}.")
+        elif action["art"] == "ohne_probe":
+            report += self._pick_up(figure, action)
         if action["zone"] and (not roll or roll["erfolg"] or not fight):
             if figure["zone"] != action["zone"]:
                 self._place(figure, action["zone"])
@@ -846,7 +870,23 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         found = rooms.search(self.room, block["id"])
         if not found:
             return [f"{block['name']}: leer."]
+        self._count(figure, "gefunden", len(found))
         return [f"{figure['name']} findet hier ({block['name']}): {self._take(item)}." for item in found]
+
+    def _pick_up(self, figure, action):
+        """Take things that lie in the open. This needs no roll."""
+        names = [e["wert"] for e in action["folgen"]["erfolg"] if e["typ"] == "gegenstand_bekommen"]
+        if re.search(r"\b(nehme?|greife?|hole?|schnappe?|stecke?|hebe?|sammle?)\b", action["satz"], re.I):
+            names.append(action["satz"])
+        report = []
+        for item in list(self.room["sichtbar"]):
+            if any(item["name"].lower() in name.lower() for name in names):
+                self.room["sichtbar"].remove(item)
+                if item["wichtig"]:
+                    rooms.reveal(self.room, item["name"], None)
+                self._count(figure, "gefunden")
+                report.append(f"{figure['name']} hat jetzt: {self._take(item)}.")
+        return report
 
     def _take(self, item):
         if item["art"] == "medikit":
@@ -871,13 +911,14 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             weapon = action["gegenstand"]
             if action["angriff"] and target["id"] == action["ziel"] and weapon and weapon.get("schaden"):
                 amount = max(amount, weapon["schaden"])
-            return self._hurt(target, amount)
+            return self._hurt(target, amount, figure)
         if kind == "heilung":
             target = target if target and target["art"] != "npc" else figure
             if not target["wunden"]:
                 return []
             target["wunden"] -= 1
             target.pop("sterbend", None)
+            self._count(figure, "geheilt")
             return [f"{target['name']} geht es besser und ist jetzt {rules.wound_text(target)}."]
         if kind == "position":
             target = target or figure
@@ -943,12 +984,13 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                                       "wichtig": False, "platz": "Boden", "block": None, "zelle": figure["platz"]})
         return [f"{figure['name']} verliert: {item['name']}. Es liegt jetzt am Boden."]
 
-    def _hurt(self, target, amount):
+    def _hurt(self, target, amount, attacker=None):
         limit = rules.max_wounds(target)
         target["wunden"] = min(limit, target["wunden"] + amount)
         if target["wunden"] < limit:
             return [f"{target['name']} ist getroffen und jetzt {rules.wound_text(target)}."]
         if target["art"] == "npc":
+            self._count(attacker, "ausgeschaltet")
             villain = self.c.get("gegenspieler", {}).get("name", "").lower()
             remaining = [p for p in self.c["wendepunkte"] if p["status"] == "offen"]
             if villain and target["name"].lower() in villain and len(remaining) > 1:
@@ -957,6 +999,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             target["tot"] = True
             return [f"{target['name']} ist ausgeschaltet."]
         target["sterbend"] = 2
+        self._count(target, "am_boden")
         return [f"{target['name']} geht schwer getroffen zu Boden und braucht schnell Hilfe."]
 
     # Combat
@@ -977,6 +1020,8 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         if acted and starter:
             self._spend(starter, "haupt")
         self.note("Ein Gefecht bricht aus.")
+        statistics = self.c.setdefault("statistik", {})
+        statistics["kaempfe"] = statistics.get("kaempfe", 0) + 1
         self.stage.send_tv("ton", name="kampf")
         self.push()
 
@@ -1145,6 +1190,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             if self.rng.random() < 0.6 and not item.get("kaputt"):
                 c["fundstuecke"].append(item)
         self.note(f"{figure['name']} stirbt.")
+        c.setdefault("gefallen", []).append(figure["id"])
         self.push()
         await self.tell(self.gm.moment(c, f"{figure['name']} stirbt gerade. Erzähle diesen Moment in drei würdigen Sätzen.",
                                        f"{figure['name']} atmet ein letztes Mal aus. Dann ist es still. Die Crew hat jemanden verloren."))
@@ -1534,8 +1580,30 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                                                          "tueren", "alarm")}
             view["raum"]["bloecke"] = [{k: b[k] for k in ("id", "typ", "name", "x", "z", "b", "t", "h", "dreh", "durchsucht")} for b in room["bloecke"]]
             view["raum"]["zonen"] = [{k: z[k] for k in ("id", "name", "deckung", "x", "z", "zellen")} for z in room["zonen"]]
+        if c["phase"] == "ende":
+            view["ende"] = self._end_view()
         self.notice = ""
         return view
+
+    def _end_view(self):
+        c, statistics = self.c, self.c.get("statistik") or {}
+        dead = [c["figuren"][i] for i in c.get("gefallen") or [] if i in c["figuren"]]
+        return {"auszeichnungen": rules.awards(self.crew()), "szenen": c["szene"] - statistics.get("ab_szene", 0), "kaempfe": statistics.get("kaempfe", 0),
+                "gefallen": [{k: f[k] for k in ("id", "name", "konzept", "aussehen")} for f in dead]}
+
+    def _around(self):
+        """List what everybody can see in the room. The phone makes ideas from this list."""
+        room = self.room
+        if not room or self.c["phase"] != "spiel":
+            return None
+        names = {}
+        for block in room["bloecke"]:
+            names[block["name"]] = names.get(block["name"], True) and bool(block["durchsucht"])
+        return {"personen": [{"id": f["id"], "name": f["name"], "konzept": f["konzept"], "aussehen": f["aussehen"], "feind": f["haltung"] == "feindlich"}
+                             for f in present(self.c, "npc")],
+                "dinge": [{"name": name, "durchsucht": done} for name, done in names.items()][:14],
+                "sichtbar": [i["name"] for i in room["sichtbar"]][:6],
+                "zonen": [{"name": z["name"], "deckung": bool(z["deckung"])} for z in room["zonen"]]}
 
     def phone_view(self, token):
         c = self.c
@@ -1559,8 +1627,10 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             "kampf": {"runde": fight["runde"], "offen": [f["name"] for f in self._open_turns()]} if fight else None, "denkt": self.busy,
             "angebot": {"text": self.offer["text"], "aufwand": self.offer["aufwand"], "eigen": any(f["id"] == self.offer["figur"] for f in own)} if mine else None,
             "vorraete": c["vorraete"], "fundstuecke": c["fundstuecke"], "story": c["story_gegenstaende"], "szene_fertig": bool(c.get("szene_fertig")),
-            "ort": self.room["name"] if self.room else "", "ziel": "",
-            "crew": [{"id": f["id"], "name": f["name"], "zustand": rules.wound_text(f)} for f in self.crew()],
+            "ort": self.room["name"] if self.room else "", "raum": self._around(), "zuletzt": self.stage.recent if c["phase"] == "spiel" else [],
+            "crew": [{"id": f["id"], "name": f["name"], "konzept": f["konzept"], "aussehen": f["aussehen"], "wunden": f["wunden"], "zustand": rules.wound_text(f),
+                      "verbunden": f["art"] == "begleiter" or self.connected(f)} for f in self.crew()],
+            "auszeichnungen": rules.awards(self.crew()) if c["phase"] == "ende" else {},
         }
 
 

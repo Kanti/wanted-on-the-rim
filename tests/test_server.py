@@ -119,3 +119,33 @@ def test_audio_conversion():
     wave = np.sin(np.arange(44100) / 20).astype(np.float32)
     samples = read_wav(write_wav(wave, 44100))
     assert abs(len(samples) - 16000) < 3
+
+
+def test_library_has_everything_for_the_phone(tmp_path):
+    async def scenario(client, server):
+        library = await (await client.get("/api/library")).json()
+        assert all(item["name"] and item["wirkung"] for items in library["gegenstaende"].values() for item in items)
+        assert {w["art"] for w in library["gegenstaende"]["waffe"]} == {"schuss", "wurf", "schlag"}
+        assert all(a in library["zusaetze"] for items in library["gegenstaende"].values() for item in items for a in item["zusaetze"])
+        assert {v["art"] for v in library["stimmen"]} == {"weiblich", "maennlich", "droide"}
+        token = (await post(client, "/api/campaigns", {}))["token"]
+        code = (await next_state(await client.get("/api/tv/events", headers={"Authorization": f"Bearer {token}"})))["code"]
+        phone = (await post(client, "/api/join", {"code": code}))["token"]
+        await post(client, "/api/phone/say", {"text": "Ich bin ein Bastler"}, phone, code)
+        game = next(iter(server.games.values()))
+        await game.idle()
+        do = lambda **data: post(client, "/api/phone/do", {"was": "anpassen", **data}, phone, code)
+        figure = next(iter(game.c["figuren"].values()))
+        await do(gegenstand="blaster", zusatz="zielfernrohr")
+        assert figure["ausruestung"]["waffe"]["name"] == "Blaster mit Zielfernrohr"
+        await do(gegenstand="bratpfanne", zusatz="zielfernrohr")
+        assert "zusatz" not in figure["ausruestung"]["waffe"]
+        await do(stimme="F2")
+        assert figure["stimme"] == "F2"
+        await do(stimme="M5")
+        assert figure["stimme"] == "F2"
+        # The speech is off in this test.
+        await post(client, "/api/phone/voice", {"stimme": "F2"}, phone, code, status=503)
+        await post(client, "/api/phone/voice", {"stimme": "unbekannt"}, phone, code, status=409)
+        await post(client, "/api/phone/voice", {"stimme": "F2"}, "wrong", code, status=401)
+    run(tmp_path, scenario)

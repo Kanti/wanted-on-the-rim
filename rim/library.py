@@ -61,6 +61,11 @@ def fits(addon, base):
     return any(f in base["tags"] or f == base["slot"] for f in addon["fuer"])
 
 
+def addons(item_id):
+    """Return the addons that fit an item."""
+    return [a for a in ITEMS["zusatz"] if item_id in BY_ID and fits(a, BY_ID[item_id])]
+
+
 def find_item(text, exact=False):
     """Find the item that a free text means. Return None if nothing fits. `exact` needs the full name of the item."""
     words = " ".join(text.lower().split())

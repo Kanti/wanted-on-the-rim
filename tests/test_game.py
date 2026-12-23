@@ -148,3 +148,32 @@ def test_everything_happens_somewhere(tmp_path):
     for part in ("Wendepunkt erreicht", "Gefecht bricht aus", "Gefecht ist vorbei", "zu Boden", "findet hier", "Medikit"):
         assert part in texts, part
     assert ends >= 6
+
+
+def test_a_visible_thing_goes_into_the_crew(tmp_path):
+    async def run():
+        rng = random.Random(3)
+        store = Store(tmp_path / "rim.db")
+        game = Game(store.create(), store, gm.GameMaster(NoBrain(), rng), Speech(), rng, speed=0, objection=0)
+        token = game.join()
+        game.hear(token, "Ich bin eine Pilotin")
+        await game.idle()
+        while game.phone_view(token)["schritt"] == "frage":
+            game.hear(token, "Weil ich Schulden habe")
+            await game.idle()
+        await game.ready(token)
+        game.job(game.start, "kurz")
+        await game.idle()
+        game.c["kampf"] = None
+        game.room["sichtbar"] = [{"name": "Silberner Schlüssel", "art": "story", "wichtig": False, "platz": "auf dem Boden"}]
+        figure = game.crew()[0]
+        action = game.gm.fix_action(game.c, figure, game.gm.demo.interpret(game.c, figure, "Ich nehme das hier mit: Silberner Schlüssel."), "Ich nehme das hier mit: Silberner Schlüssel.")
+        report = game._pick_up(figure, action)
+        assert game.room["sichtbar"] == [] and "Silberner Schlüssel" in report[0]
+        assert "Silberner Schlüssel" in [i["name"] for i in game.c["story_gegenstaende"]]
+        # A sentence without a verb for this action must not move a thing.
+        game.room["sichtbar"] = [{"name": "Lampe", "art": "story", "wichtig": False, "platz": "auf dem Tisch"}]
+        action = game.gm.fix_action(game.c, figure, {"art": "ohne_probe"}, "Ich schaue mir die Lampe an.")
+        assert game._pick_up(figure, action) == [] and len(game.room["sichtbar"]) == 1
+        await game.close()
+    asyncio.run(run())
