@@ -177,3 +177,42 @@ def test_a_visible_thing_goes_into_the_crew(tmp_path):
         assert game._pick_up(figure, action) == [] and len(game.room["sichtbar"]) == 1
         await game.close()
     asyncio.run(run())
+
+
+def test_an_old_campaign_still_works(tmp_path):
+    """A campaign from the first version does not have the keys for the statistics."""
+    async def run():
+        rng = random.Random(8)
+        store = Store(tmp_path / "rim.db")
+        game = Game(store.create(), store, gm.GameMaster(NoBrain(), rng), Speech(), rng, speed=0, objection=0)
+        token = game.join()
+        game.hear(token, "Ich bin eine Pilotin")
+        await game.idle()
+        while game.phone_view(token)["schritt"] == "frage":
+            game.hear(token, "Weil ich Schulden habe")
+            await game.idle()
+        await game.ready(token)
+        game.job(game.start, "kurz")
+        await game.idle()
+        await game.close()
+        c = store.load(token=game.c["token"])
+        for key in ("statistik", "gefallen", "kulisse", "besiegt"):
+            c.pop(key, None)
+        for figure in c["figuren"].values():
+            figure.pop("werte", None)
+        game = Game(c, store, gm.GameMaster(NoBrain(), rng), Speech(), rng, speed=0, objection=0)
+        for _ in range(120):
+            check(game)
+            if game.c["phase"] == "ende":
+                break
+            own = [f for f in game.phone_view(token)["figuren"] if not f["gesperrt"]]
+            if own:
+                game.hear(token, rng.choice(SAYINGS), own[0]["id"])
+            else:
+                game.job(game._hesitation)
+            await game.idle()
+            assert not game.notice, "a job failed"
+        game.c["phase"] = "ende"
+        assert game.tv_view()["ende"]["auszeichnungen"]
+        await game.close()
+    asyncio.run(run())
