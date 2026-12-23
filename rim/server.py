@@ -157,7 +157,6 @@ class Server:
         data = await request.json()
         if config.PASSWORD and not hmac.compare_digest(str(data.get("passwort", "")).encode(), config.PASSWORD.encode()):
             await asyncio.sleep(1)  # Slow down people that guess passwords.
-            await asyncio.sleep(1)
             return fail(403, "Das Passwort stimmt nicht.")
         if len(self.games) >= config.MAX_GAMES:
             return fail(503, "Der Server spielt schon genug Kampagnen. Bitte versuche es später.")
