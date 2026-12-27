@@ -111,10 +111,10 @@ function content(me, playing) {
   if (state.schritt === "anpassen") return [person(me), el("button", { class: "button", onclick: () => act("fertig") }, "Passt, ich bin bereit"), el("p", { class: "soft" }, "Tippe zum Ändern etwas an oder sag, was anders sein soll, etwa: „Ich hätte lieber etwas mit Nahkampf.“"), change(me), gear(me, true), el("h3", {}, "Eigenschaften"), traits(me)];
   if (state.phase === "lobby" || state.phase === "bau") return [person(me), el("p", { class: "lead" }, state.phase === "bau" ? "Schau auf den Fernseher, die Geschichte entsteht." : "Du bist bereit. Am Fernseher geht es los, sobald alle da sind."), help, change(me), gear(me), traits(me)];
   if (state.phase === "ende") { const award = state.auszeichnungen[me?.id]; return [el("h1", {}, "Überlebt."), award && el("div", { class: "award" }, el("small", {}, "Deine Auszeichnung"), el("b", {}, award.titel), award.text), el("p", { class: "lead" }, "Am Fernseher könnt ihr mit derselben Crew eine neue Geschichte beginnen."), person(me), traits(me)]; }
-  if (!me) return [el("p", { class: "wait" }, "Gleich geht es weiter")];
+  if (!me) return [el("div", { class: "top" }, pauseButton()), ...(state.pause ? [paused()] : [el("p", { class: "wait" }, "Gleich geht es weiter")])];
   const choice = state.figuren.length > 1 && el("div", { class: "tabs", role: "tablist", "aria-label": "Wer handelt?" }, state.figuren.map((f) => el("button", { role: "tab", "aria-selected": String(f.id === speaker), onclick: () => { speaker = f.id; render(); } }, f.name)));
   const tabs = el("div", { class: "tabs", role: "tablist" }, [["sprechen", "Sprechen"], ["figur", "Figur"], ["crew", "Crew"]].map(([id, text]) => el("button", { role: "tab", "aria-selected": String(tab === id), onclick: () => go(id) }, text)));
-  return [tabs, tab !== "crew" && choice, ...(tab === "figur" ? [person(me), traits(me), gear(me), hooks(me), change(me)] : tab === "crew" ? [...crew(me), help] : speaking(me))];
+  return [el("div", { class: "top" }, tabs, pauseButton()), tab !== "crew" && choice, ...(tab === "figur" ? [person(me), traits(me), gear(me), hooks(me), change(me)] : tab === "crew" ? [...crew(me), help] : speaking(me))];
 }
 
 const EXAMPLES = ["Eine Scharfschützin außer Dienst. Ich rede ungern mit Fremden, trage einen langen Mantel und schlafe schlecht.", "Eine alte Pilotin mit Augenklappe, die in jedem zweiten Hafen Hausverbot hat und keiner Wette widersteht.", "Ein ausgemusterter Kampfdroide, der jetzt kocht. Ich lüge miserabel und schlage notfalls mit der Bratpfanne zu.",
@@ -127,10 +127,21 @@ function describe() {
     el("label", {}, "Dein Name im Spiel", el("input", { id: "name", value: name, maxLength: 30, autocomplete: "off", placeholder: "Oder die KI erfindet einen" }))];
 }
 
+// Pause
+
+/** This button is always at the top of the page, on each tab. */
+function pauseButton() {
+  return state.pause ? state.fernseher && el("button", { class: "pause on", onclick: () => act("weiter") }, el("i", {}), "Weiter") : el("button", { class: "pause", onclick: () => act("pause") }, el("i", {}), "Pause");
+}
+function paused() {
+  return el("div", { class: "banner" }, el("b", {}, "Pause"), state.fernseher ? "Alles ist gespeichert. Es geht genau an derselben Stelle weiter." : "Der Fernseher zeigt das Spiel gerade nicht. Holt es dort zuerst wieder nach vorn.",
+    state.fernseher && el("button", { class: "button", onclick: () => act("weiter") }, "Weiterspielen"));
+}
+
 // Speak
 
 function speaking(me) {
-  if (state.pause) return [el("div", { class: "banner" }, el("b", {}, "Pause"), "Am Fernseher geht es weiter, genau an derselben Stelle.")];
+  if (state.pause) return [paused()];
   const out = [], o = state.angebot, fight = state.kampf, done = me.zug;
   if (o) out.push(el("div", { class: "offer" }, el("p", {}, o.text), o.aufwand && el("small", {}, o.aufwand === "haupt" ? "Das ist deine Hauptaktion." : "Das machst du nebenbei."), el("div", { class: "row" }, el("button", { class: "button no", onclick: () => act("stopp") }, "Stopp"), o.eigen && el("button", { class: "button yes", onclick: () => act("passt") }, "Passt")), el("small", {}, "Falsch verstanden? Sag einfach, was du meinst.")));
   else if (!me.anwesend && !me.tot) out.push(el("div", { class: "banner" }, el("b", {}, "Du bist gerade nicht dabei"), el("button", { class: "button", onclick: () => act("zurueck") }, "Ich bin wieder da")));
@@ -206,7 +217,7 @@ function crew(me) {
     el("p", { class: "soft" }, "Für ein Medikit sagst du einfach, wen du versorgst."),
     find.length > 0 && el("section", { class: "stack" }, el("h3", {}, "Fundstücke"), find.map((item, i) => el("button", { class: "option", onclick: () => pickPlace(me, item, i) }, itemPicture(item, item.slot), el("span", {}, el("b", {}, item.name), el("small", {}, item.wirkung))))),
     state.story.length > 0 && el("section", { class: "stack" }, el("h3", {}, "Wichtige Dinge"), el("ul", { class: "bare" }, state.story.map((s) => el("li", {}, s.name)))),
-    el("div", { class: "row" }, !state.pause && el("button", { class: "button plain", onclick: () => act("pause") }, "Pause"), me.anwesend && !state.pause && el("button", { class: "button plain", onclick: () => act("weg") }, "Ich muss weg")),
+    el("div", { class: "row" }, me.anwesend && !state.pause && el("button", { class: "button plain", onclick: () => act("weg") }, "Ich muss weg")),
   ];
 }
 function pickPlace(me, item, i) {

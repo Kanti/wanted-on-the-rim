@@ -5,7 +5,7 @@ import random
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from rim import config, gm
+from rim import config, gm, library
 from rim.server import Server
 from rim.speech import Speech, read_wav, write_wav
 from rim.store import Store
@@ -165,6 +165,70 @@ def test_library_has_everything_for_the_phone(tmp_path):
         assert figure["stimme"] == "F2"
         # The speech is off in this test.
         await post(client, "/api/phone/voice", {"stimme": "F2"}, phone, code, status=503)
-        await post(client, "/api/phone/voice", {"stimme": "unbekannt"}, phone, code, status=409)
+        await post(client, "/api/phone/voice", {"stimme": "unbekannt"}, phone, code, status=404)
         await post(client, "/api/phone/voice", {"stimme": "F2"}, "wrong", code, status=401)
+    run(tmp_path, scenario)
+
+
+def test_the_server_makes_each_voice_sample_only_one_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    calls = []
+
+    async def main():
+        speech = Speech()
+
+        async def synth(text, voice):
+            calls.append(voice)
+            await asyncio.sleep(0.01)
+            return b"sound of " + voice.encode(), 1.0
+
+        monkeypatch.setattr(speech, "synth", synth)
+        assert await asyncio.gather(*[speech.sample("F2") for _ in range(5)]) == [b"sound of F2"] * 5
+        assert calls == ["F2"]
+        old = tmp_path / "hoerproben" / "F2-old.wav"
+        old.write_bytes(b"old")
+        await speech._prepare_samples()
+        assert sorted(calls) == sorted(library.VOICE) and not old.exists()
+        # After a restart, the samples are available before the model is ready.
+        assert await Speech().sample("F2") == b"sound of F2"
+    asyncio.run(main())
+
+
+def test_pause_on_the_phone_and_a_tv_in_the_background(tmp_path):
+    async def scenario(client, server):
+        token = (await post(client, "/api/campaigns", {}))["token"]
+        tv = await client.get("/api/tv/events", headers={"Authorization": f"Bearer {token}"})
+        code = (await next_state(tv))["code"]
+        phone = (await post(client, "/api/join", {"code": code}))["token"]
+        game = next(iter(server.games.values()))
+        game.c["phase"] = "spiel"
+        do = lambda what, status=200: post(client, "/api/phone/do", {"was": what}, phone, code, status=status)
+        hide = lambda on: post(client, "/api/tv/do", {"was": "verdeckt", "an": on}, token)
+        await hide(True)
+        assert game.c["pause"] and not game.stage.moving.is_set() and not game.phone_view(phone)["fernseher"]
+        await do("weiter", status=409)
+        await hide(False)
+        assert game.c["pause"] and game.tv_view()["angehalten"] and game.phone_view(phone)["fernseher"]
+        await do("weiter")
+        await asyncio.sleep(0.01)
+        assert not game.c["pause"] and game.stage.moving.is_set()
+        await do("pause")
+        assert game.c["pause"] and not game.tv_view()["angehalten"]
+    run(tmp_path, scenario)
+
+
+def test_the_tv_shows_the_counted_tokens(tmp_path):
+    async def scenario(client, server):
+        token = (await post(client, "/api/campaigns", {}))["token"]
+        await client.get("/api/tv/events", headers={"Authorization": f"Bearer {token}"})
+        campaign = next(iter(server.games.values())).c["id"]
+        server.store.add_usage(campaign, "haiku", 100, 50, 10, 0.25)
+        server.store.add_usage(campaign, "haiku", 1, 0, 2, 0.5)
+        server.store.add_usage("other", "sonnet", 7, 0, 3, 1)
+        answer = await (await client.get("/api/tv/usage", headers={"Authorization": f"Bearer {token}"})).json()
+        assert answer["kampagne"] == {"antworten": 2, "neu": 101, "bekannt": 50, "geschrieben": 12, "wert": 0.75}
+        assert answer["heute"] == answer["monat"] == answer["gesamt"] == {"antworten": 3, "neu": 108, "bekannt": 50, "geschrieben": 15, "wert": 1.75}
+        assert (await client.get("/api/tv/usage")).status == 401
+        await post(client, "/api/campaigns/delete", {"token": token})
+        assert server.store.usage(campaign)["gesamt"]["antworten"] == 3
     run(tmp_path, scenario)

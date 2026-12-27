@@ -156,6 +156,14 @@ Hinter einem anderen Reverse-Proxy gilt: HTTPS davor, Port 8000 im Container als
 
 `RIM_BRAINS` legt die Reihenfolge fest. Antwortet der erste nicht, übernimmt der nächste.
 
+### Verbrauch der KI
+
+Das Spiel zählt jede Antwort der KI mit. Am Fernseher zeigt das Menü (Taste M) unter „Verbrauch der KI“ die Antworten, die Tokens und einen geschätzten Wert: für die laufende Kampagne, für heute, für die letzten 30 Tage und insgesamt.
+
+- Der Wert folgt der Preisliste der API in US-Dollar. Mit einem Abo ist er nur ein Vergleich, keine Rechnung.
+- Wie viel vom Kontingent des Abos noch übrig ist, weiß das Spiel nicht. Das zeigt claude.ai unter „Settings“ und „Usage“.
+- Die Zählung beginnt mit der ersten Antwort nach dem Update auf diese Version. Sie bleibt erhalten, wenn jemand eine Kampagne löscht.
+
 ### Aktualisieren und sichern
 
 ```bash
@@ -179,11 +187,13 @@ docker compose exec -T rim python -c "import sqlite3; sqlite3.connect('/data/rim
 5. Wenn euch nichts einfällt: Das Handy zeigt unter „Um dich herum“ Personen, Gegenstände und Bereiche. Ein Tipp darauf schlägt passende Sätze vor.
 6. Nach dem Finale bekommt jede Figur eine Auszeichnung. Mit derselben Crew könnt ihr gleich eine neue Geschichte beginnen.
 
+Pause geht jederzeit: am Handy mit dem Knopf oben rechts, am Fernseher mit der Leertaste. Verlasst ihr am Fernseher den Tab, verstummt alles und das Spiel hält an, auch mitten im Satz. Danach geht es mit „Weiterspielen“ genau dort weiter.
+
 Vor dem Abflug könnt ihr am Handy alles anpassen: Aussehen, Stimme mit Hörprobe, Waffe, Schutz, Gadget und je einen Zusatz.
 
 ### Tasten am Fernseher
 
-Der Menü-Knopf oben rechts erscheint, sobald sich die Maus bewegt. Dort stehen Pause, Mikrofon-Modus, Lautstärke, Bildqualität und Vollbild.
+Der Menü-Knopf oben rechts erscheint, sobald sich die Maus bewegt. Dort stehen Pause, Verbrauch der KI, Mikrofon-Modus, Lautstärke, Bildqualität und Vollbild.
 
 | Taste | Wirkung |
 | --- | --- |

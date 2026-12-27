@@ -59,14 +59,19 @@ function open(next) {
   sound.unlock(); stayAwake(); token = next; state = null; lines = [];
   close = listen("/api/tv/events", auth(), onEvent, (status) => {
     if (status === "weg") { toast("Diese Kampagne gibt es auf dem Server nicht mehr."); leave(); }
+    if (status === "da" && document.hidden) act("verdeckt", { an: true });
     if (status === "getrennt" && online) toast("Die Verbindung zum Server ist weg. Ich versuche es weiter.");
     online = status === "da";
   });
 }
 async function leave() {
   if (state?.phase === "spiel" && !state.pause) await act("pause");
-  close?.(); token = state = null; lines = []; sound.setMood(""); render(); showHome(); loadHomeRoom();
+  close?.(); token = state = usage = null; lines = []; hold(); sound.setMood(""); render(); showHome(); loadHomeRoom();
 }
+
+/** Hold the sounds if nobody sees this page and until somebody continues the game. */
+const hold = () => sound.hold(document.hidden || Boolean(state?.angehalten));
+document.addEventListener("visibilitychange", async () => { if (document.hidden) hold(); if (token) await act("verdeckt", { an: document.hidden }); hold(); });
 
 // Events
 
@@ -110,7 +115,7 @@ let roomId = null, curtainTimer;
 function render() {
   const s = state, phase = s?.phase;
   $("home").hidden = Boolean(token); $("lobby").hidden = phase !== "lobby"; $("hud").hidden = !(phase === "spiel" || (phase === "bau" && s.raum)) || s.pause; $("pause").hidden = !(phase === "spiel" && s.pause); $("end").hidden = phase !== "ende";
-  $("labels").classList.toggle("off", phase !== "spiel" || s.pause); menu();
+  $("labels").classList.toggle("off", phase !== "spiel" || s.pause); menu(); hold();
   if (!s) { $("curtain").hidden = true; return; }
   const building = phase === "bau"; clearTimeout(curtainTimer);
   $("curtain-text").textContent = s.titel && s.szene === 0 ? s.titel : s.bau_text || "";
@@ -160,20 +165,34 @@ function ending(s) {
 // Menu and keys
 
 const volume = { stimmen: 1, musik: 1, effekte: 1, ...store.get("ton", {}) }; sound.setVolume(volume);
-let menuOpen = false;
-function toggleMenu(next = !menuOpen) { menuOpen = next; menu(); (next ? $("menu").querySelector("button") : $("menu-button")).focus(); if (!next) document.activeElement.blur(); }
+let menuOpen = false, usage = null;
+const count = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 3, notation: "compact" }), money = new Intl.NumberFormat("de-DE", { style: "currency", currency: "USD" });
+async function loadUsage() { if (!token) return; usage = await fetch("/api/tv/usage", { headers: auth() }).then((r) => (r.ok ? r.json() : null)).catch(() => null); menu(); }
+/** Show who answers and how many tokens the answers used. */
+function brain(s) {
+  const who = s.kopf?.name || (s.kopf?.bereit?.length ? "" : "einfacher Spielleiter mit festen Texten"), tokens = (sum) => sum.neu + sum.bekannt + sum.geschrieben;
+  const row = (name, sum) => el("tr", {}, el("th", { scope: "row" }, name), el("td", {}, count.format(sum.antworten)), el("td", {}, count.format(tokens(sum))), el("td", {}, sum.wert ? money.format(sum.wert) : "–"));
+  return [
+    who && el("p", {}, `Zuletzt am Werk: ${who}${usage?.abo && who === "Claude Code" ? ", über das Claude-Abo" : ""}`),
+    !usage?.gesamt.antworten ? el("p", {}, "Noch keine Tokens gezählt.") : el("table", {}, el("thead", {}, el("tr", {}, ["", "Antworten", "Tokens", "Wert"].map((t) => el("th", { scope: "col" }, t)))),
+      el("tbody", {}, row("Diese Kampagne", usage.kampagne), row("Heute", usage.heute), row("30 Tage", usage.monat), row(`Seit ${new Date(usage.seit).toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: "2-digit" })}`, usage.gesamt))),
+    usage?.gesamt.wert > 0 && el("p", { class: "fine" }, `Der Wert ist geschätzt, nach den API-Preisen in US-Dollar.${usage.abo ? " Im Abo steht er auf keiner Rechnung, die Tokens zählen aber zum Kontingent." : ""}`),
+  ];
+}
+function toggleMenu(next = !menuOpen) { menuOpen = next; if (next) loadUsage(); menu(); (next ? $("menu").querySelector("button") : $("menu-button")).focus(); if (!next) document.activeElement.blur(); }
 function menu() {
   const s = state, fun = (action) => () => { action(); menu(); }, leaving = (action) => () => { toggleMenu(false); action(); };
   $("menu").hidden = !menuOpen; $("menu-button").setAttribute("aria-expanded", String(menuOpen)); if (!menuOpen) return;
   const quality = scene?.auto === false ? scene.quality : -1, group = (title, ...content) => el("section", {}, el("h3", {}, title), ...content), full = Boolean(document.fullscreenElement);
   const option = (on, name, text, action) => el("button", { role: "radio", "aria-checked": String(on), onclick: fun(action) }, name, text && el("small", {}, text));
-  part("menu", [Boolean(s), s?.phase, s?.pause, s?.mikrofon, s?.szene_fertig, quality, full], () => {
+  part("menu", [Boolean(s), s?.phase, s?.pause, s?.mikrofon, s?.szene_fertig, quality, full, usage, s?.kopf?.name], () => {
     const focus = [...$("menu").querySelectorAll("button, input")].indexOf(document.activeElement);
     $("menu").replaceChildren(...[
       el("header", {}, el("h2", {}, "Menü"), el("button", { class: "shut", onclick: () => toggleMenu(false) }, "Schließen")),
       s && group("Spiel", el("div", { class: "line" }, ...[
         s.phase === "spiel" && !s.pause && el("button", { onclick: leaving(() => act("pause")) }, "Pause ", el("kbd", {}, "Leertaste")), s.phase === "spiel" && s.pause && el("button", { onclick: leaving(() => act("weiter")) }, "Weiterspielen"),
         s.phase === "spiel" && !s.pause && s.szene_fertig && el("button", { onclick: leaving(() => act("weiterziehen")) }, "Nächste Szene ", el("kbd", {}, "N")), el("button", { onclick: leaving(leave) }, "Zum Start")].filter(Boolean))),
+      s && group("Verbrauch der KI", ...brain(s)),
       s && group("Mikrofon der Handys", el("div", { class: "options", role: "radiogroup" }, MODES.map(([id, name, text]) => option(s.mikrofon === id, name, text, () => act("mikrofon", { modus: id }))))),
       group("Lautstärke", ...[["stimmen", "Stimmen"], ["musik", "Musik"], ["effekte", "Geräusche"]].map(([id, name]) => el("label", {}, name, el("input", { type: "range", min: 0, max: 1, step: .05, value: volume[id], oninput: (e) => { volume[id] = +e.target.value; sound.unlock(); sound.setVolume(volume); store.set("ton", volume); }, onchange: () => id === "effekte" && sound.effects.ja() })))),
       group("Bild", el("div", { class: "line", role: "radiogroup" }, scene && [[-1, "Automatisch"], [0, "Einfach"], [1, "Mittel"], [2, "Schön"]].map(([q, name]) => option(quality === q, name, "", () => { scene.auto = q < 0; scene.setQuality(q < 0 ? 2 : q); store.set("quality", q < 0 ? null : q); }))),

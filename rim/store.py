@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS log (
     id INTEGER PRIMARY KEY, campaign TEXT NOT NULL, scene INTEGER NOT NULL, time REAL NOT NULL,
     text TEXT NOT NULL, known INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS log_campaign ON log (campaign, id);
+CREATE TABLE IF NOT EXISTS usage (
+    day TEXT NOT NULL, campaign TEXT NOT NULL, model TEXT NOT NULL, answers INTEGER NOT NULL,
+    new INTEGER NOT NULL, cached INTEGER NOT NULL, written INTEGER NOT NULL, cost REAL NOT NULL,
+    PRIMARY KEY (day, campaign, model));
 """
 
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -107,7 +111,24 @@ class Store:
         self._written.pop(("f", campaign["id"], figure_id), None)
         self.db.execute("DELETE FROM figure WHERE campaign = ? AND id = ?", (campaign["id"], figure_id))
 
+    def add_usage(self, campaign_id, model, new, cached, written, cost):
+        """Count the tokens of one answer. `cost` is the price in the price list of the API in US dollars."""
+        self.db.execute("INSERT INTO usage VALUES (?, ?, ?, 1, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET answers = answers + 1, new = new + excluded.new, "
+                        "cached = cached + excluded.cached, written = written + excluded.written, cost = cost + excluded.cost",
+                        (time.strftime("%Y-%m-%d"), campaign_id, model, new, cached, written, cost))
+
+    def usage(self, campaign_id):
+        """Return the sums for the campaign, for today, for the last 30 days and for the full time."""
+        def total(where, *values):
+            row = self.db.execute(f"SELECT SUM(answers), SUM(new), SUM(cached), SUM(written), SUM(cost) FROM usage WHERE {where}", values).fetchone()
+            return dict(zip(("antworten", "neu", "bekannt", "geschrieben", "wert"), (value or 0 for value in row)))
+
+        day = lambda ago: time.strftime("%Y-%m-%d", time.localtime(time.time() - ago * 86400))
+        return {"kampagne": total("campaign = ?", campaign_id), "heute": total("day = ?", day(0)), "monat": total("day > ?", day(30)),
+                "gesamt": total("1"), "seit": self.db.execute("SELECT MIN(day) FROM usage").fetchone()[0]}
+
     def delete(self, campaign_id):
+        """Delete a campaign. The counted tokens stay, because they are part of the full sum."""
         for table in ("figure", "room", "turning_point", "log"):
             self.db.execute(f"DELETE FROM {table} WHERE campaign = ?", (campaign_id,))
         self.db.execute("DELETE FROM campaign WHERE id = ?", (campaign_id,))

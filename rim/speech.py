@@ -1,7 +1,9 @@
 """Speech recognition and voices. Both run locally on the CPU."""
 
 import asyncio
+import hashlib
 import io
+import json
 import logging
 import os
 import re
@@ -17,6 +19,7 @@ log = logging.getLogger("rim.speech")
 ASR_MODEL = "nemo-parakeet-tdt-0.6b-v3"
 RATE = 16000
 SPEED = 1.05
+SAMPLE = "Mit mir ist zu rechnen. In jeder Währung."
 
 
 def read_wav(data):
@@ -99,6 +102,8 @@ class Speech:
         self.voices = self.ears = "aus"
         self._tts = self._asr = None
         self._styles = {}
+        self._wanted = 0  # sentences that somebody waits for
+        self._samples = {}  # voice ID -> task that makes the sample
         # One worker for each part. More workers only slow each other down.
         self._speak = ThreadPoolExecutor(1, "tts")
         self._listen = ThreadPoolExecutor(1, "asr")
@@ -109,7 +114,7 @@ class Speech:
         os.environ.setdefault("HF_HOME", str(config.DATA.resolve() / "models" / "huggingface"))
         loop = asyncio.get_running_loop()
         self.voices = self.ears = "laedt"
-        loop.create_task(self._load("voices", self._speak, self._load_tts))
+        self._tasks = [loop.create_task(self._load("voices", self._speak, self._load_tts)), loop.create_task(self._prepare_samples())]
         loop.create_task(self._load("ears", self._listen, self._load_asr))
 
     async def _load(self, part, pool, function):
@@ -168,15 +173,56 @@ class Speech:
         audio = same_volume(audio)
         return write_wav(audio, self._tts.sample_rate), len(audio) / self._tts.sample_rate
 
+    def _sample_file(self, voice):
+        """Return the file of a sample. If the text or the voice changes, the file gets a new name."""
+        key = json.dumps([SAMPLE, SPEED, library.VOICE[voice]], sort_keys=True).encode()
+        return config.DATA / "hoerproben" / f"{voice}-{hashlib.sha256(key).hexdigest()[:12]}.wav"
+
+    async def sample(self, voice):
+        """Return a short sample of a voice as WAV data, or None if there is no voice. The server makes each sample only one time."""
+        file = self._sample_file(voice)
+        if not file.exists():
+            if voice not in self._samples:
+                self._samples[voice] = asyncio.create_task(self._make_sample(voice, file))
+                self._samples[voice].add_done_callback(lambda _: self._samples.pop(voice, None))
+            # If one phone leaves, the other phones still wait for the same sample.
+            await asyncio.shield(self._samples[voice])
+        return await asyncio.to_thread(file.read_bytes) if file.exists() else None
+
+    async def _make_sample(self, voice, file):
+        sound = await self.synth(SAMPLE, voice)
+        if sound:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            part = file.with_suffix(".part")
+            part.write_bytes(sound[0])
+            part.replace(file)
+
+    async def _prepare_samples(self):
+        """Make the samples of all voices in advance. The game always goes first."""
+        try:
+            files = {voice: self._sample_file(voice) for voice in library.VOICE}
+            for old in set((config.DATA / "hoerproben").glob("*.*")) - set(files.values()):
+                old.unlink()
+            for voice, file in files.items():
+                while not file.exists() and (self.voices == "laedt" or self._wanted):
+                    await asyncio.sleep(0.5)
+                await self.sample(voice)
+            log.info("voices: %s samples are ready", sum(file.exists() for file in files.values()))
+        except OSError:
+            log.exception("the samples of the voices are not complete")
+
     async def synth(self, text, voice):
         """Return (WAV data, seconds) or None if there is no voice."""
         if self.voices != "bereit" or not re.search(r"\w", text):
             return None
+        self._wanted += 1
         try:
             return await asyncio.get_running_loop().run_in_executor(self._speak, self._synth, text, voice)
         except Exception:
             log.exception("no audio for: %s", text)
             return None
+        finally:
+            self._wanted -= 1
 
     async def transcribe(self, data):
         if self.ears != "bereit":

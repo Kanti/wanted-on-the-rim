@@ -6,6 +6,7 @@ import hmac
 import io
 import json
 import logging
+import os
 import re
 import time
 
@@ -41,11 +42,10 @@ class Server:
     def __init__(self, store=None, speech=None, gm=None, speed=1.0, objection=None):
         self.store = store or Store(config.DATA / "rim.db")
         self.speech = speech or Speech()
-        self.brains = gm.brains if gm else Brains(SYSTEM)
+        self.brains = gm.brains if gm else Brains(SYSTEM, self.store.add_usage)
         self.gm = gm or GameMaster(self.brains)
         self.speed, self.objection = speed, objection
         self.games = {}
-        self.samples = set()  # player tokens that wait for a voice sample
         self.left = {}
 
     def app(self):
@@ -57,7 +57,7 @@ class Server:
             web.get("/", self._page("tv")), web.get("/j/{code}", self._page("phone")), web.get("/handy", self._page("phone")),
             web.get("/api/health", self.health), web.get("/api/library", self.show_library),
             web.post("/api/campaigns", self.create), web.post("/api/campaigns/list", self.list), web.post("/api/campaigns/delete", self.delete),
-            web.get("/api/tv/events", self.tv_events), web.post("/api/tv/do", self.tv_do),
+            web.get("/api/tv/events", self.tv_events), web.post("/api/tv/do", self.tv_do), web.get("/api/tv/usage", self.tv_usage),
             web.get("/api/qr/{code}.svg", self.qr), web.get("/api/audio/{id}", self.audio),
             web.post("/api/join", self.join), web.get("/api/phone/events", self.phone_events),
             web.post("/api/phone/say", self.phone_say), web.post("/api/phone/audio", self.phone_audio), web.post("/api/phone/do", self.phone_do),
@@ -258,7 +258,12 @@ class Server:
 
     async def tv_events(self, request):
         game = self._tv(request)
-        return await self._events(request, game.stage.tv, {"typ": "zustand", "zustand": game.tv_view()}, game.push)
+        return await self._events(request, game.stage.tv, {"typ": "zustand", "zustand": game.tv_view()}, game.tv_changed)
+
+    async def tv_usage(self, request):
+        """Send the counted tokens. With an API key, the CLI does not use the subscription."""
+        subscription = bool(config.CLAUDE_TOKEN) and not os.environ.get("ANTHROPIC_API_KEY")
+        return web.json_response({**self.store.usage(self._tv(request).c["id"]), "abo": subscription})
 
     async def phone_events(self, request):
         game, token = self._phone(request)
@@ -285,6 +290,8 @@ class Server:
             await game.pause()
         elif what == "weiter":
             await game.resume()
+        elif what == "verdeckt":
+            game.hide(bool(data.get("an")))
         elif what == "weiterziehen":
             game.go_on()
         elif what == "mikrofon" and data.get("modus") in ("knopf", "offen", "misch"):
@@ -344,18 +351,13 @@ class Server:
         return web.json_response({"text": text, "antwort": game.hear(token, text, request.query.get("figur"))})
 
     async def phone_voice(self, request):
-        """Send a sample of a voice. Each player can only wait for one sample at a time."""
-        game, token = self._phone(request)
+        """Send a sample of a voice."""
+        self._phone(request)
         voice = library.VOICE.get(str((await request.json()).get("stimme")))
-        if not voice or token in self.samples:
-            return fail(409, "Bitte warte auf die letzte Hörprobe.")
-        self.samples.add(token)
-        try:
-            figure = game.figure(game.c["spieler"][token]["figur"])
-            sound = await self.speech.synth(f"Ich bin {figure['name'] if figure else 'bereit'}. Und mit mir ist zu rechnen.", voice["id"])
-        finally:
-            self.samples.discard(token)
-        return web.Response(body=sound[0], content_type="audio/wav") if sound else fail(503, "Die Stimmen sind noch nicht bereit.")
+        if not voice:
+            return fail(404, "Diese Stimme gibt es nicht.")
+        sound = await self.speech.sample(voice["id"])
+        return web.Response(body=sound, content_type="audio/wav") if sound else fail(503, "Die Stimmen sind noch nicht bereit.")
 
     async def phone_do(self, request):
         game, token = self._phone(request)
@@ -382,6 +384,10 @@ class Server:
             game.away(token, what == "weg")
         elif what == "pause":
             await game.pause()
+        elif what == "weiter":
+            if not game.stage.tv or game.hidden:
+                return fail(409, "Holt das Spiel zuerst am Fernseher wieder nach vorn.")
+            await game.resume()
         elif what == "weiterziehen":
             game.go_on()
         return web.json_response({"ok": True})

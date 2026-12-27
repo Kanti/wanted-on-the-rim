@@ -7,7 +7,7 @@ import random
 import pytest
 
 from rim import config, gm, rules
-from rim.brains import BrainError
+from rim.brains import CAMPAIGN, BrainError
 from rim.game import Game
 from rim.speech import Speech
 from rim.store import Store
@@ -216,3 +216,114 @@ def test_an_old_campaign_still_works(tmp_path):
         assert game.tv_view()["ende"]["auszeichnungen"]
         await game.close()
     asyncio.run(run())
+
+
+def test_a_hidden_tv_stops_the_game_in_the_middle(tmp_path):
+    class Counter(NoBrain):
+        campaigns = set()
+
+        async def stream(self, *args, **kwargs):
+            self.campaigns.add(CAMPAIGN.get())
+            raise BrainError("no brain")
+            yield
+
+    async def main():
+        store, tv = Store(tmp_path / "rim.db"), asyncio.Queue()
+        game = Game(store.create(), store, gm.GameMaster(Counter(), random.Random(3)), Speech(), random.Random(3), speed=0, objection=0)
+        token = game.join()
+        game.hear(token, "Ich bin ein Bastler")
+        await game.idle()
+        while game.phone_view(token)["schritt"] == "frage":
+            game.hear(token, "Weil ich Schulden habe")
+            await game.idle()
+        await game.ready(token)
+        game.job(game.start, "kurz")
+        await game.idle()
+        assert Counter.campaigns == {game.c["id"]}
+
+        game.stage.tv.add(tv)
+        game.tv_changed()
+        lines = lambda: [e for e in iter(lambda: tv.get_nowait() if not tv.empty() else None, None) if e["typ"] == "sage"]
+
+        async def steps():
+            for _ in range(200):
+                await asyncio.sleep(0)
+
+        game.stage.speed = 1  # Now only the TV ends a sentence.
+        done = []
+
+        async def talk():
+            for text in ("Eins.", "Zwei."):
+                await game.say(None, text).done.wait()
+                done.append(text)
+        game.job(talk)
+        await steps()
+        first = lines()
+        assert [e["text"] for e in first] == ["Eins."]
+        game.hide(True)
+        game.stage.finish(first[0]["id"])
+        await steps()
+        # The job waits, and nobody hears the second sentence.
+        assert game.c["pause"] and game.busy and done == ["Eins."] and not lines()
+        assert game.hear(token, "Ich gehe") == "Das Spiel ist pausiert."
+        await game.pause()
+        game.hide(False)
+        await steps()
+        assert game.c["pause"] and not lines()
+        await game.resume()
+        await steps()
+        second = lines()
+        assert not game.c["pause"] and [e["text"] for e in second] == ["Zwei."]
+        game.stage.finish(second[0]["id"])
+        await game.idle()
+        assert done == ["Eins.", "Zwei."]
+
+        # A pause in the middle of a story keeps the rest of the story.
+        done.clear()
+        game.job(talk)
+        await steps()
+        first = lines()
+        await game.pause()
+        await steps()
+        assert game.c["pause"] and game.tv_view()["angehalten"] and not done and not lines()
+        await game.resume()
+        game.stage.finish(first[0]["id"])
+        await steps()
+        second = lines()
+        assert [e["text"] for e in second] == ["Zwei."]
+        game.stage.finish(second[0]["id"])
+        await game.idle()
+
+        # In a quiet moment, nobody has to listen to the end of the cliffhanger. Two taps start the game only one time.
+        await game.pause()
+        await steps()
+        assert [e["art"] for e in lines()] == ["pause"]
+        await game.resume()
+        await game.resume()
+        await steps()
+        again = lines()
+        assert not game.c["pause"] and len(again) == 1
+        game.stage.finish(again[0]["id"])
+        await game.idle()
+        assert not lines()
+
+        # If a second TV page is open, the game continues.
+        other = asyncio.Queue()
+        game.stage.tv.add(other)
+        game.hide(True)
+        assert not game.c["pause"] and game.stage.moving.is_set()
+        game.stage.tv.discard(other)
+
+        # If the hidden page closes, the game stays in the pause and no job waits forever.
+        game.job(talk)
+        await steps()
+        game.hide(True)
+        game.stage.tv.discard(tv)
+        game.tv_changed()
+        await game.idle()
+        assert game.c["pause"] and game.stage.moving.is_set() and not game.stage.open_lines
+        await game.resume()
+        await game.idle()
+        assert not game.c["pause"]
+        await game.close()
+    asyncio.run(asyncio.wait_for(main(), 30))

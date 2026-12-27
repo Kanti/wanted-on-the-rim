@@ -2,7 +2,7 @@
 import { el, faces, symbol } from "/web/shared/api.js";
 import { tall } from "/web/shared/figure.js";
 import { COLORS, HAIR, skinOf, visible } from "/web/shared/paper.js";
-import { closeSheet, itemPicture, nice, openSheet, picture, refreshSheet, toast } from "./ui.js";
+import { closeSheet, itemPicture, nice, openSheet, picture, refreshSheet, sheetIs, toast } from "./ui.js";
 
 const PARTS = { art: "Volk", statur: "Statur", frisur: "Kopf", haarfarbe: "Haarfarbe", haut: "Haut", kleidung: "Kleidung", farbe: "Farbe", farbe2: "Zweitfarbe", extra: "Besonderes" };
 // The part of the figure that each choice shows: [x, y, width, height] or the portrait.
@@ -50,20 +50,35 @@ export function addonSheet(item, slot, place, library, act) {
   openSheet(`Zusatz für ${base.name}`, () => el("div", { class: "options" }, pick(!item.zusatz, null, "Ohne Zusatz", "Schlicht und zuverlässig.", choose("")), base.zusaetze.map((id) => pick(item.zusatz === id, null, library.zusaetze[id].name, library.zusaetze[id].wirkung, choose(id)))));
 }
 
-let sound = null, playing = null;
+let sound = null, playing = null, wanted = null;
+const samples = new Map();  // voice ID -> data of the sample
+/** Load a sample only one time. After an error, the next tap tries it again. */
+function load(id, fetchVoice) {
+  if (!samples.has(id)) { const data = fetchVoice(id); samples.set(id, data); data.catch(() => samples.delete(id)); }
+  return samples.get(id);
+}
 /** Play a sample of a voice. The audio context must start during the tap. */
 async function sample(id, fetchVoice, button) {
-  sound ??= new AudioContext(); sound.resume(); playing?.stop(); playing = null; button.classList.add("busy");
-  try { const s = sound.createBufferSource(); s.buffer = await sound.decodeAudioData(await fetchVoice(id)); s.connect(sound.destination); s.start(); playing = s; } catch (error) { toast(error.message); }
+  sound ??= new AudioContext(); sound.resume(); playing?.stop(); playing = null; wanted = id; button.classList.add("busy");
+  try {
+    const buffer = await sound.decodeAudioData((await load(id, fetchVoice)).slice(0));
+    if (wanted === id) { playing?.stop(); playing = sound.createBufferSource(); playing.buffer = buffer; playing.connect(sound.destination); playing.start(); }
+  } catch (error) { toast(error.message); }
   button.classList.remove("busy");
+}
+/** Load the samples of a list in advance, one after the other, while the list is open. */
+async function loadAll(ids, fetchVoice, open) {
+  for (const id of ids) { if (!open()) return; try { await load(id, fetchVoice); } catch { return; } }
 }
 const VOICES = [["weiblich", "Weiblich"], ["maennlich", "Männlich"], ["droide", "Droide"]];
 export function voiceSheet(get, library, act, fetchVoice) {
   let kind = library.stimmen.find((v) => v.id === get().stimme)?.art || "weiblich";
+  const prepare = () => { const now = kind; loadAll(library.stimmen.filter((v) => v.art === now).map((v) => v.id), fetchVoice, () => sheetIs("Stimme") && kind === now); };
   openSheet("Stimme", () => el("div", { class: "options" },
-    el("div", { class: "chips" }, VOICES.map(([id, text]) => el("button", { "aria-pressed": String(kind === id), onclick: () => { kind = id; refreshSheet(); } }, text))),
+    el("div", { class: "chips" }, VOICES.map(([id, text]) => el("button", { "aria-pressed": String(kind === id), onclick: () => { kind = id; refreshSheet(); prepare(); } }, text))),
     library.stimmen.filter((v) => v.art === kind).map((v) => el("div", { class: "voice" }, el("button", { class: "play", "aria-label": `${v.name} anhören`, onclick: (e) => sample(v.id, fetchVoice, e.currentTarget) }),
       el("button", { class: "option", "aria-pressed": String(get().stimme === v.id), onclick: () => { get().stimme = v.id; act("anpassen", { figur: get().id, stimme: v.id }); refreshSheet(); } }, el("b", {}, v.name))))), () => [kind, get()?.stimme]);
+  prepare();
 }
 
 export function helpSheet() {
@@ -76,5 +91,5 @@ export function helpSheet() {
     el("p", {}, die("gut", 0, 1), " ", die("bedrohung", 0, 1), " Funken bringen einen Vorteil, Warnlampen neuen Ärger. Beides geht auch, wenn du Erfolg hast."),
     el("p", {}, el("b", {}, "Im Gefecht "), "hat jede Figur pro Runde eine Hauptaktion und eine Nebensache. Die Reihenfolge ist frei, sprecht euch ab."),
     el("p", {}, el("b", {}, "Verletzt? "), "Sag, dass du jemanden mit einem Medikit versorgst. Wer am Boden liegt, braucht schnell Hilfe."),
-    el("p", {}, el("b", {}, "Pause "), "geht jederzeit. Alles wird gespeichert.")));
+    el("p", {}, el("b", {}, "Pause "), "geht jederzeit mit dem Knopf oben rechts. Alles wird gespeichert.")));
 }

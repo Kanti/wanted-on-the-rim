@@ -1,6 +1,7 @@
 """The game. One worker does all jobs of a campaign in sequence, so that the state never changes at two places."""
 
 import asyncio
+import contextvars
 import logging
 import random
 import re
@@ -8,6 +9,7 @@ import secrets
 import time
 
 from . import config, library, rooms, rules
+from .brains import CAMPAIGN
 from .gm import items_of, present, short
 
 log = logging.getLogger("rim.game")
@@ -36,16 +38,36 @@ class Stage:
         self.tv, self.phones, self.audio = set(), {}, {}
         self.lines = asyncio.Queue()
         self.open_lines = {}
+        self.moving = asyncio.Event()  # Not set while the TV page is in the background. Then the time stands still.
+        self.moving.set()
         self.spoken, self.recent = [], []
         self.on_change = lambda: None  # The game replaces this function.
         self.task = asyncio.create_task(self._run())
 
     async def wait(self, seconds):
-        await asyncio.sleep(seconds * self.speed)
+        await self.rest(seconds * self.speed)
+
+    async def rest(self, seconds, end=None):
+        """Wait for this time or until the future `end` is done. The time stands still with the stage."""
+        await asyncio.sleep(0)
+        while seconds > 0 and not (end and end.done()):
+            await self.moving.wait()
+            begin = time.monotonic()
+            if end:
+                await asyncio.wait({end}, timeout=min(seconds, 0.25))
+            else:
+                await asyncio.sleep(min(seconds, 0.25))
+            if self.moving.is_set():
+                seconds -= time.monotonic() - begin
 
     def send_tv(self, event, **data):
         for queue in self.tv:
             queue.put_nowait({"typ": event, **data})
+
+    async def show(self, event, **data):
+        """Send an event that somebody must see. It waits until the TV page is visible."""
+        await self.moving.wait()
+        self.send_tv(event, **data)
 
     def send_phone(self, token, event, **data):
         for queue in self.phones.get(token, ()):
@@ -63,6 +85,7 @@ class Stage:
             if line.done.is_set():
                 continue
             sound = await self.speech.synth(line.text, line.voice) if self.tv else None
+            await self.moving.wait()
             if line.done.is_set():
                 continue
             url = None
@@ -81,7 +104,7 @@ class Stage:
             await self.wait(0)
         else:
             before = [x for x in self.open_lines.values() if x is not line and not x.done.is_set()]
-            await self.wait(sum(x.seconds for x in before) + line.seconds + 6)
+            await self.rest((sum(x.seconds for x in before) + line.seconds + 6) * self.speed)
         self.finish(line.id)
 
     def finish(self, line_id):
@@ -129,10 +152,16 @@ class Game:
         self.last_roll = {}
         self.last_action = time.monotonic()
         self.tv_left = None
+        self.hidden = False  # The TV page is in the background, for example behind a different tab.
+        self.ending = None  # the task that tells the cliffhanger
+        self.continues = False  # Somebody ended the pause, but the worker did not start again until now.
         self.silent_rounds = 0
         self.notice = ""
         self._dirty = False
-        self.tasks = [asyncio.create_task(self._work()), asyncio.create_task(self._watch())]
+        # The language models read the campaign from the context to count the tokens.
+        self.context = contextvars.copy_context()
+        self.context.run(CAMPAIGN.set, campaign["id"])
+        self.tasks = [asyncio.create_task(self._work(), context=self.context), asyncio.create_task(self._watch(), context=self.context)]
         self._background = set()
         c = campaign
         c.setdefault("spieler", {})
@@ -164,7 +193,7 @@ class Game:
         self.jobs.put_nowait((coroutine_function, args, title))
 
     def spawn(self, coroutine):
-        task = asyncio.create_task(coroutine)
+        task = asyncio.create_task(coroutine, context=self.context.copy())
         self._background.add(task)
         task.add_done_callback(self._background.discard)
         return task
@@ -172,6 +201,7 @@ class Game:
     async def _work(self):
         while True:
             function, args, title = await self.jobs.get()
+            await self.stage.moving.wait()
             self.busy = title or "Der Spielleiter denkt nach"
             self.push()
             try:
@@ -248,7 +278,7 @@ class Game:
         name = figure["name"] if figure else speaker[1:] if speaker and speaker.startswith("@") else None
         voice = figure["stimme"] if figure else self.far_voice(name) + "@funk" if name else library.NARRATOR
         line = Line(speaker, name, text, voice, kind)
-        if self.c["pause"] and kind != "pause":
+        if self.paused and kind != "pause":
             line.done.set()
             return line
         return self.stage.say(line)
@@ -749,8 +779,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         spoken = asyncio.ensure_future(line.done.wait())
         await asyncio.wait({end, spoken}, return_when=asyncio.FIRST_COMPLETED)
         spoken.cancel()
-        if not end.done():
-            await asyncio.wait({end}, timeout=self.objection_time)
+        await self.stage.rest(self.objection_time, end)
         while not end.done() and offer["hoert"] and time.monotonic() - offer["hoert"] < 15:
             await asyncio.wait({end}, timeout=0.5)
         return end.result() if end.done() else ("ok", None)
@@ -842,7 +871,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         if not report:
             report.append(f"{figure['name']} macht das ohne Probleme.")
         if animation:
-            self.stage.send_tv("aktion", **animation)
+            await self.stage.show("aktion", **animation)
             await self.stage.wait(0.35)
         self.push()
         self.note(f"{figure['name']}: „{action['satz']}“ " + " ".join(report))
@@ -856,8 +885,8 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             await self._new_scene("Die Crew ist gerade aus einem Gefecht geflohen. Die Verfolger sind nicht vergessen.")
 
     async def _show_dice(self, figure, action, roll):
-        self.stage.send_tv("wurf", figur=figure["id"], name=figure["name"], lage=rules.DIFFICULTY_TEXT.get(action["lage"], ""),
-                           eigenschaft=(action["eigenschaft"] or {}).get("text"), **{k: v for k, v in roll.items() if k != "gruende"})
+        await self.stage.show("wurf", figur=figure["id"], name=figure["name"], lage=rules.DIFFICULTY_TEXT.get(action["lage"], ""),
+                              eigenschaft=(action["eigenschaft"] or {}).get("text"), **{k: v for k, v in roll.items() if k != "gruende"})
         self.push()
         await self.stage.wait(DICE_TIME)
 
@@ -1067,12 +1096,12 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             due = max(0, round(done * len(groups) / crew) - len(fight["gegner_dran"]))
             for group in [g for g in groups if g[0]["id"] not in fight["gegner_dran"]][:due]:
                 await self._enemy_turn(group)
-        if self.c["pause"]:
+        if self.paused:
             return
         if self.standing() and self.hostile() and not self._open_turns():
             for group in [g for g in self._groups() if g[0]["id"] not in fight["gegner_dran"]]:
                 await self._enemy_turn(group)
-            if self.c["pause"]:
+            if self.paused:
                 return
             await self._next_round()
         if not self.standing():
@@ -1085,7 +1114,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         fight = self.c["kampf"]
         group = [e for e in group if not e["tot"] and e["anwesend"]]
         targets = self.standing()
-        if not group or not targets or self.c["pause"]:
+        if not group or not targets or self.paused:
             return
         fight["gegner_dran"].append(group[0]["id"])
         leader = max(group, key=lambda e: e.get("gefahr", 1))
@@ -1103,8 +1132,8 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
             if len(group) > 1:
                 pool["gruende"].append({"grund": "Gemeinsamer Angriff", "gut": len(group) - 1})
             roll = rules.roll_pool(pool, self.rng)
-            self.stage.send_tv("wurf", figur=leader["id"], name=leader["name"], gegner=True, lage=f"gegen {target['name']}", eigenschaft=None,
-                               **{k: v for k, v in roll.items() if k != "gruende"})
+            await self.stage.show("wurf", figur=leader["id"], name=leader["name"], gegner=True, lage=f"gegen {target['name']}", eigenschaft=None,
+                                  **{k: v for k, v in roll.items() if k != "gruende"})
             self.push()
             await self.stage.wait(DICE_TIME)
             who = leader["name"] if len(group) == 1 else _list([e["name"] for e in group])
@@ -1127,7 +1156,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                     report.append(f"{leader['name']} geht in Deckung und ist jetzt {zones[cover[0]]['name']}.")
             elif roll["neben"] == "bedrohung":
                 report.append(f"{leader['name']} gerät dabei kurz aus dem Tritt.")
-            self.stage.send_tv("aktion", art=kind, waffe=(weapon or {}).get("id"), von=leader["id"], nach=target["id"], treffer=roll["erfolg"])
+            await self.stage.show("aktion", art=kind, waffe=(weapon or {}).get("id"), von=leader["id"], nach=target["id"], treffer=roll["erfolg"])
             await self.stage.wait(0.35)
         self.push()
         self.note(" ".join(report))
@@ -1369,33 +1398,98 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
 
     # Pause and quiet players
 
+    @property
+    def paused(self):
+        """True if the crew takes a break. If the game only stands still, the current job continues later."""
+        return self.c["pause"] and self.stage.moving.is_set()
+
     async def pause(self):
-        """Stop at once. The worker then tells a cliffhanger."""
+        """Stop at once, also in the middle of a sentence. In a quiet moment, the crew hears a cliffhanger."""
         if self.c["pause"] or self.c["phase"] != "spiel":
             return
+        if self.stage.tv and (self.busy or self.jobs.qsize() or self.stage.open_lines):
+            self._stand_still()
+        else:
+            self._take_break()
+
+    def _stand_still(self):
+        self.stage.moving.clear()
+        self.c["pause"] = self.c["phase"] == "spiel"
+        self.push()
+
+    def _take_break(self):
         self.c["pause"] = True
-        self.waiting.clear()
-        if self.offer and not self.offer["ende"].done():
-            self.offer["ende"].set_result(("stopp", None))
-        self.stage.shut_up()
+        self._drop()
         self.note("Die Crew macht eine Pause.", known=False)
         if self.stage.tv:
             self.job(self._cliffhanger, title="Pause")
         self.push()
 
+    def _drop(self):
+        """Forget all that did not happen yet."""
+        self.waiting.clear()
+        if self.offer and not self.offer["ende"].done():
+            self.offer["ende"].set_result(("stopp", None))
+        self.stage.shut_up()
+
+    def hide(self, hidden):
+        """The TV page went to the background or came back.
+
+        In the background, the game stands still in the middle of a sentence. After the return, it waits until somebody continues.
+        If a second TV page is open, the game does not stop.
+        """
+        if hidden and len(self.stage.tv) > 1:
+            return
+        self.hidden = hidden
+        if not hidden:
+            if not self.c["pause"]:
+                self.stage.moving.set()
+        elif not self.c["pause"]:
+            self._stand_still()
+        self.push()
+
+    def tv_changed(self):
+        """A TV page connected or closed. It does not know the open sentences, so the game forgets them."""
+        self.hidden = False
+        if not self.stage.moving.is_set():
+            self._drop()
+            self.stage.moving.set()
+        self.push()
+
     async def _cliffhanger(self):
-        if self.c["pause"]:
-            await self.tell(self.gm.moment(self.c, "Die Gruppe macht jetzt eine Pause. Sprich einen einzigen spannenden Satz als Cliffhanger, passend zur Stelle.",
-                                           "Genau in diesem Moment knackt es im Funkgerät. Aber das hört ihr erst beim nächsten Mal.", max_tokens=100), log_it=False, kind="pause")
-            await self.stage.silence()
+        if not self.c["pause"] or self.continues:
+            return
+        self.ending = asyncio.create_task(self.tell(self.gm.moment(
+            self.c, "Die Gruppe macht jetzt eine Pause. Sprich einen einzigen spannenden Satz als Cliffhanger, passend zur Stelle.",
+            "Genau in diesem Moment knackt es im Funkgerät. Aber das hört ihr erst beim nächsten Mal.", max_tokens=100), log_it=False, kind="pause"))
+        await asyncio.wait({self.ending})
+        await self.stage.silence()
 
     async def resume(self):
-        if self.c["pause"]:
-            self.job(self._resume, time.time() - self.c["gespielt"], title="Es geht weiter")
+        c = self.c
+        if not c["pause"] or self.continues:
+            return
+        gap, still = time.time() - c["gespielt"], not self.stage.moving.is_set()
+        if still and (self.busy or self.jobs.qsize() or self.stage.open_lines) and gap < 12 * 3600:
+            # The game stopped in the middle of a sentence. It continues there.
+            c["pause"] = False
+            self.last_action = time.monotonic()
+            self.stage.moving.set()
+            self.push()
+            return
+        if still:
+            self._drop()
+            self.stage.moving.set()
+        self.continues = True
+        if self.ending:
+            # Nobody has to listen to the end of the cliffhanger.
+            self.ending.cancel()
+            self.stage.shut_up("pause")
+        self.job(self._resume, gap, title="Es geht weiter")
 
     async def _resume(self, gap):
         c = self.c
-        c["pause"] = False
+        c["pause"] = self.continues = False
         self.stage.shut_up()
         missing = [f for f in present(c, "spieler") if not self.connected(f)]
         back = [f for f in c["figuren"].values() if f["art"] == "spieler" and not f["anwesend"] and not f["tot"] and f.get("weg") and self.connected(f)]
@@ -1464,14 +1558,14 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         while True:
             await asyncio.sleep(1)
             c = self.c
-            if c["phase"] != "spiel" or c["pause"]:
+            if c["phase"] != "spiel" or c["pause"] or not self.stage.moving.is_set():
                 self.last_action = time.monotonic()
                 self.tv_left = None
                 continue
             if not self.stage.tv:
                 self.tv_left = self.tv_left or time.monotonic()
                 if time.monotonic() - self.tv_left > 60 and not self.busy:
-                    await self.pause()
+                    self._take_break()
                 continue
             self.tv_left = None
             if self.busy or self.jobs.qsize() or c.get("aufstieg"):
@@ -1487,7 +1581,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         self.silent_rounds += 1
         if self.silent_rounds > 4:
             self.silent_rounds = 0
-            await self.pause()
+            self._take_break()
             return
         if c["kampf"]:
             waiting = self._open_turns()
@@ -1567,7 +1661,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
         points = c["wendepunkte"][c.get("wendepunkte_ab", 0):]
         view = {
             "phase": c["phase"], "titel": c.get("titel"), "thema": c.get("thema"), "code": c["code"], "pause": c["pause"], "denkt": self.busy,
-            "bau_text": c.get("bau_text"), "hinweis": self.notice, "mikrofon": c["mikrofon"],
+            "angehalten": not self.stage.moving.is_set(), "bau_text": c.get("bau_text"), "hinweis": self.notice, "mikrofon": c["mikrofon"],
             "spieler": [{"name": (self.figure(p["figur"]) or {}).get("name") or p["name"] or "Neue Person", "figur": p["figur"], "schritt": p["schritt"],
                          "fertig": p["fertig"], "verbunden": bool(self.stage.phones.get(t)), "arbeitet": t in self.creating}
                         for t, p in c["spieler"].items()],
@@ -1625,7 +1719,7 @@ Führe die Figur in höchstens drei Sätzen in die laufende Szene ein, etwa als 
                             "zone": next((z["name"] for z in (self.room or {"zonen": []})["zonen"] if z["id"] == f["zone"]), "")})
         mine = self.offer and (any(f["id"] == self.offer["figur"] for f in own) or self.offer["alle"])
         return {
-            "phase": c["phase"], "titel": c.get("titel"), "pause": c["pause"], "schritt": player["schritt"], "frage": player.get("frage"),
+            "phase": c["phase"], "titel": c.get("titel"), "pause": c["pause"], "fernseher": bool(self.stage.tv) and not self.hidden, "schritt": player["schritt"], "frage": player.get("frage"),
             "name": player["name"], "arbeitet": token in self.creating, "figuren": figures, "mikrofon": c["mikrofon"], "ohren": self.speech.ears,
             "kampf": {"runde": fight["runde"], "offen": [f["name"] for f in self._open_turns()]} if fight else None, "denkt": self.busy,
             "angebot": {"text": self.offer["text"], "aufwand": self.offer["aufwand"], "eigen": any(f["id"] == self.offer["figur"] for f in own)} if mine else None,

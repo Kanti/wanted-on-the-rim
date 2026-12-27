@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -13,6 +14,8 @@ from . import claude_cli, config
 
 log = logging.getLogger("rim.brains")
 COOLDOWN = 60
+# The ID of the campaign that asks. Each game sets it for its own tasks.
+CAMPAIGN = contextvars.ContextVar("campaign", default="")
 
 
 class BrainError(Exception):
@@ -25,7 +28,8 @@ class LocalBrain:
     name = "local"
     label = "Lokales Modell"
 
-    def __init__(self):
+    def __init__(self, count):
+        self.count = count
         self.session = None
 
     async def available(self):
@@ -33,7 +37,7 @@ class LocalBrain:
 
     async def stream(self, system, prompt, schema=None, good=False, max_tokens=700, think=False):
         self.session = self.session or aiohttp.ClientSession()
-        body = {"model": config.LOCAL_MODEL, "stream": True, "temperature": 0.8, "max_tokens": max_tokens,
+        body = {"model": config.LOCAL_MODEL, "stream": True, "stream_options": {"include_usage": True}, "temperature": 0.8, "max_tokens": max_tokens,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
                 "chat_template_kwargs": {"enable_thinking": False}}
         if schema:
@@ -47,7 +51,11 @@ class LocalBrain:
                 line = line.decode().strip()
                 if not line.startswith("data:") or line == "data: [DONE]":
                     continue
-                for choice in json.loads(line[5:]).get("choices", []):
+                part = json.loads(line[5:])
+                if part.get("usage"):
+                    cached = (part["usage"].get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+                    self.count(config.LOCAL_MODEL, part["usage"].get("prompt_tokens", 0) - cached, cached, part["usage"].get("completion_tokens", 0), 0)
+                for choice in part.get("choices") or []:
                     text = (choice.get("delta") or {}).get("content")
                     if text:
                         yield text
@@ -63,8 +71,8 @@ class ClaudeBrain:
     name = "claude"
     label = "Claude Code"
 
-    def __init__(self, system):
-        self.system = system
+    def __init__(self, system, count):
+        self.system, self.count = system, count
         self.binary = config.CLAUDE_BIN
         self.waiting = {}  # model -> started processes that wait for a prompt
         self.starts = asyncio.Lock()
@@ -125,6 +133,7 @@ class ClaudeBrain:
             prompt += "\n\nAntworte sofort, ohne vorher nachzudenken."
         message = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}}
         done = False
+        used = {}  # The tokens until now. They count if the answer stops early.
         try:
             process.stdin.write(json.dumps(message, ensure_ascii=False).encode() + b"\n")
             await process.stdin.drain()
@@ -132,11 +141,17 @@ class ClaudeBrain:
             while line := await asyncio.wait_for(process.stdout.readline(), 60):
                 event = json.loads(line)
                 if event.get("type") == "stream_event":
+                    used.update((event["event"].get("message") or {}).get("usage") or event["event"].get("usage") or {})
                     delta = event["event"].get("delta") or {}
                     if delta.get("type") == "text_delta":
                         yield delta["text"]
                 elif event.get("type") == "result":
                     done = True
+                    models = event.get("modelUsage") or {}
+                    used = {} if models else used
+                    for name, sums in models.items():
+                        self.count(name, sums.get("inputTokens", 0) + sums.get("cacheCreationInputTokens", 0), sums.get("cacheReadInputTokens", 0),
+                                   sums.get("outputTokens", 0), sums.get("costUSD", 0))
                     if event.get("is_error"):
                         raise BrainError(str(event.get("result") or event.get("subtype"))[:300])
                     break
@@ -144,6 +159,9 @@ class ClaudeBrain:
                 error = (await process.stderr.read()).decode(errors="replace")
                 raise BrainError(f"claude stopped: {error[-300:]}")
         finally:
+            if used:
+                self.count(model, (used.get("input_tokens") or 0) + (used.get("cache_creation_input_tokens") or 0), used.get("cache_read_input_tokens") or 0,
+                           used.get("output_tokens") or 0, 0)
             if process.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
                     process.kill()
@@ -162,8 +180,12 @@ class ClaudeBrain:
 class Brains:
     """Use the brains in the configured order. If a brain fails, use the next one."""
 
-    def __init__(self, system):
-        makers = {"local": LocalBrain, "claude": lambda: ClaudeBrain(system)}
+    def __init__(self, system, on_usage=None):
+        def count(model, new, cached, written, cost):
+            if on_usage and new + cached + written:
+                on_usage(CAMPAIGN.get(), model, new, cached, written, cost)
+
+        makers = {"local": lambda: LocalBrain(count), "claude": lambda: ClaudeBrain(system, count)}
         self.system = system
         self.brains = [makers[name]() for name in config.BRAINS if name in makers]
         self.paused = {}
